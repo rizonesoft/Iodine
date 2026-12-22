@@ -83,18 +83,18 @@ if ($('#grid')) browse();
 
 function browse() {
   const SIZES = [16, 20, 32, 40, 48, 60, 64, 80], STYLES = ['regular', 'filled', 'accent'];
-  const START = {q: '', role: '', style: 'regular', font: '', size: 40, colour: '', accent: '', dir: 'ltr', symbol: ''};
+  const START = {q: '', role: '', style: 'regular', font: '', size: 40, colour: '', accent: '', dir: 'ltr', names: '', symbol: ''};
   const TIMES = ['', '', 'twice', 'three times', 'four times'];
-  const grid = $('#grid'), work = $('#work'), panel = $('#panel'), q = $('#q'), look = $('#look'), none = $('#none');
+  const grid = $('#grid'), work = $('#work'), panel = $('#panel'), q = $('#q'), look = $('#look'), none = $('#none'), bar = $('.bar');
   const drawnAt = size => size % 20 ? 16 : 20;
-  let symbols = [], at = new Map(), index, shown = [], state = {...START}, cell = 72, wide = 72, columns = 1, active = 0, renewed = false;
+  let symbols = [], at = new Map(), index, shown = [], state = {...START}, cell = 72, wide = 72, tall = 72, columns = 1, active = 0, renewed = false;
   const pictures = new Map(), rows = new Map();
 
   /* The address holds the whole view; what it does not know is ignored. */
   const known = {
     q: v => v.slice(0, 200), role: v => roles().includes(v) && v, style: v => STYLES.includes(v) && v, font: v => ['yes', 'no'].includes(v) && v,
     size: v => SIZES.includes(+v) && +v, colour: v => /^[0-9a-f]{6}$/i.test(v) && '#' + v.toLowerCase(), accent: v => /^[0-9a-f]{6}$/i.test(v) && '#' + v.toLowerCase(),
-    dir: v => v === 'rtl' && v, symbol: v => at.has(v) && v,
+    dir: v => v === 'rtl' && v, names: v => v === 'yes' && v, symbol: v => at.has(v) && v,
   };
   const roles = () => $$('input[name=role]').map(i => i.value).filter(Boolean);
   const fromAddress = () => {
@@ -126,10 +126,11 @@ function browse() {
   const place = () => {
     cell = parseFloat(getComputedStyle(grid).getPropertyValue('--cell'));
     if (state.size > cell - 16) cell = state.size + 16;
+    tall = state.names ? state.size + 48 : cell;
     columns = Math.max(1, Math.floor(grid.clientWidth / cell));
     width = grid.clientWidth;
     wide = width / columns;
-    grid.style.height = Math.ceil(shown.length / columns) * cell + 'px';
+    grid.style.height = Math.ceil(shown.length / columns) * tall + 'px';
     grid.setAttribute('aria-rowcount', Math.ceil(shown.length / columns));
     grid.setAttribute('aria-colcount', columns);
     top = grid.getBoundingClientRect().top + scrollY;
@@ -139,19 +140,20 @@ function browse() {
     line.className = 'gr';
     line.setAttribute('role', 'row');
     line.setAttribute('aria-rowindex', n + 1);
-    line.style.top = n * cell + 'px';
+    line.style.top = n * tall + 'px';
     const drawn = drawnAt(state.size);
     line.innerHTML = shown.slice(n * columns, (n + 1) * columns).map((i, c) => {
       const s = symbols[i], here = n * columns + c;
-      return `<div role="gridcell" aria-colindex="${c + 1}"><a class="cell${s.mirror ? ' flips' : ''}" style="width:${wide}px;height:${cell}px" href="/icons/${s.name}/" data-at="${here}" tabindex="${here === active ? 0 : -1}"`
-        + ` aria-label="${s.name}" title="${s.name}"${s.name === state.symbol ? ' aria-current="true"' : ''}>${svg(ink[i], drawn, state.size)}</a></div>`;
+      return `<div role="gridcell" aria-colindex="${c + 1}"><a class="cell${s.mirror ? ' flips' : ''}" style="width:${wide}px;height:${tall}px" href="/icons/${s.name}/" data-at="${here}" tabindex="${here === active ? 0 : -1}"`
+        + ` aria-label="${s.name}" title="${s.name}"${s.name === state.symbol ? ' aria-current="true"' : ''}>${svg(ink[i], drawn, state.size)}${state.names && `<b>${s.name}</b>`}</a></div>`;
     }).join('');
     return line;
   };
   const paint = () => {
     frame = 0;
+    bar.classList.toggle('over', scrollY > top - bar.offsetHeight - (innerWidth < 800 ? 0 : 69) + 4);
     const last = Math.ceil(shown.length / columns) - 1, held = document.activeElement?.closest?.('.gr');
-    const from = Math.max(0, Math.floor((scrollY - top) / cell) - 3), to = Math.min(last, Math.ceil((scrollY + innerHeight - top) / cell) + 3);
+    const from = Math.max(0, Math.floor((scrollY - top) / tall) - 3), to = Math.min(last, Math.ceil((scrollY + innerHeight - top) / tall) + 3);
     for (const [n, line] of rows) if ((n < from || n > to) && line !== held) { line.remove(); rows.delete(n); }
     for (let n = from; n <= to; n++) if (!rows.has(n)) {
       const line = row(n), after = [...rows].filter(([m]) => m > n).sort((a, b) => a[0] - b[0])[0];
@@ -169,9 +171,9 @@ function browse() {
 
   const reveal = n => {
     active = Math.max(0, Math.min(shown.length - 1, n));
-    const y = top + Math.floor(active / columns) * cell, cover = $('.bar').getBoundingClientRect().height + (innerWidth < 800 ? 0 : 69);
+    const y = top + Math.floor(active / columns) * tall, small = innerWidth < 800, cover = $('.bar').offsetHeight + (small ? 0 : 69), end = small && !panel.hidden ? panel.offsetTop : innerHeight;
     if (y < scrollY + cover) scrollTo(0, y - cover);
-    else if (y + cell > scrollY + innerHeight) scrollTo(0, y + cell - innerHeight + 8);
+    else if (y + tall > scrollY + end) scrollTo(0, y + tall - end + 8);
     paint();
   };
   const focus = n => {
@@ -182,7 +184,7 @@ function browse() {
   };
   grid.onkeydown = e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const page = Math.max(1, Math.floor((innerHeight - 200) / cell)) * columns, start = active - active % columns;
+    const page = Math.max(1, Math.floor((innerHeight - 200) / tall)) * columns, start = active - active % columns;
     const to = {ArrowRight: active + 1, ArrowLeft: active - 1, ArrowDown: active + columns, ArrowUp: active - columns, Home: start, End: start + columns - 1, PageDown: active + page, PageUp: active - page}[e.key];
     if (to === undefined) return;
     e.preventDefault();
@@ -207,7 +209,11 @@ function browse() {
     const all = state.q.trim() ? find(index, state.q) : symbols.map((_, i) => i);
     const open = all.filter(i => passes(symbols[i], 'role')), tally = {};
     for (const i of open) tally[symbols[i].role] = (tally[symbols[i].role] ?? 0) + 1;
-    $$('.roles label').forEach(l => $('span', l).textContent = (l.control.value ? tally[l.control.value] ?? 0 : open.length).toLocaleString('en'));
+    $$('.roles label').forEach(l => {
+      const n = l.control.value ? tally[l.control.value] ?? 0 : open.length;
+      $('span', l).textContent = n.toLocaleString('en');
+      l.classList.toggle('empty', !n);
+    });
     shown = open.filter(i => passes(symbols[i]));
     const say = n => n.toLocaleString('en');
     $('#count').textContent = shown.length === symbols.length ? `${say(symbols.length)} symbols` : `${say(shown.length)} of ${say(symbols.length)} symbols`;
@@ -219,7 +225,10 @@ function browse() {
     const names = {role: state.role && `Show every role`, style: state.style !== 'regular' && 'Show Regular', font: state.font && 'With and without the font'};
     none.replaceChildren(Object.assign(document.createElement('h2'), {textContent: state.q.trim() ? `No symbol for “${state.q.trim()}”${found ? ' with these filters' : ''}` : 'No symbol with these filters'}));
     const button = (text, change) => none.append(Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: text, onclick: () => { set(change); q.focus(); }}));
-    if (!found) none.append(Object.assign(document.createElement('p'), {textContent: 'Try another word for what it means, such as “delete” or “message”.'}));
+    if (!found) {
+      none.append(Object.assign(document.createElement('p'), {textContent: 'Try another word for what it means:'}));
+      for (const word of ['delete', 'message', 'settings']) button(word, {q: word});
+    }
     else for (const [k, text] of Object.entries(names)) if (text) button(text, {[k]: START[k]});
     if (state.q) button('Clear the search', {q: ''});
   };
@@ -236,7 +245,7 @@ function browse() {
     const mine = ++newest;
     const changed = keys => !before || keys.some(k => before[k] !== state[k]);
     if (q.value !== state.q) q.value = state.q;
-    for (const k of ['role', 'style', 'font', 'dir']) $$(`input[name=${k}]`).forEach(i => i.checked = i.value === state[k]);
+    for (const k of ['role', 'style', 'font', 'dir', 'names']) $$(`input[name=${k}]`).forEach(i => i.checked = i.value === state[k]);
     const drawn = drawnAt(state.size), times = state.size / drawn;
     $('#size').value = SIZES.indexOf(state.size);
     $('#size').setAttribute('aria-valuetext', `${state.size} pixels`);
@@ -248,7 +257,9 @@ function browse() {
     }
     $('#reset').hidden = !(state.colour || state.accent);
     work.classList.toggle('rtl', state.dir === 'rtl');
-    if (changed(['q', 'role', 'style', 'font', 'size'])) {
+    work.classList.toggle('named', !!state.names);
+    $('#clear').hidden = !state.q;
+    if (changed(['q', 'role', 'style', 'font', 'size', 'names'])) {
       let next;
       try { next = await drawings(state.style, drawn); } catch { return failed(); }
       if (mine !== newest) return;
@@ -341,8 +352,9 @@ function browse() {
     if (e.key === 'ArrowDown' && shown.length) { e.preventDefault(); focus(0); }
     else if (e.key === 'Enter' && shown.length) { active = 0; entered = true; set({symbol: symbols[shown[0]].name}, true); }
   };
+  $('#clear').onclick = () => { set({q: ''}); q.focus(); };
   $('#search').onsubmit = e => e.preventDefault();
-  look.onchange = e => { if (['role', 'style', 'font', 'dir'].includes(e.target.name)) set({[e.target.name]: e.target.value}); };
+  look.onchange = e => { if (['role', 'style', 'font', 'dir', 'names'].includes(e.target.name)) set({[e.target.name]: e.target.value}); };
   $('#size').oninput = e => set({size: SIZES[e.target.value]});
   for (const k of ['colour', 'accent']) $('#' + k).oninput = e => set({[k]: e.target.value});
   $('#reset').onclick = () => { set({colour: '', accent: ''}); $('#colour').focus(); };

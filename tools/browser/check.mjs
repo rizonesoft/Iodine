@@ -45,6 +45,11 @@ async function worker(page) {
   return async act => { const from = await all(); await act(); return await all() - from; };
 }
 
+async function faults(page) {
+  await page.evaluate(axe.source);
+  return page.evaluate(async () => (await window.axe.run(document, {resultTypes: ['violations']})).violations.map(v => `${v.id}: ${v.nodes.slice(0, 3).map(n => n.target).join(' | ')}`));
+}
+
 const checks = {
   /* Every symbol can be scrolled to, none twice, and only what is near the screen is there. */
   async everySymbolInTheGrid(browser) {
@@ -132,7 +137,10 @@ const checks = {
   async nothingFound(browser) {
     const page = await open(browser, '/?q=xqzw');
     assert.match(await page.textContent('#none'), /No symbol for “xqzw”/);
-    await page.click('#none button');
+    await page.click('#none button:has-text("message")');
+    assert.equal(await page.inputValue('#q'), 'message');
+    await page.fill('#q', 'xqzw');
+    await page.click('#none button:has-text("Clear")');
     assert.equal(await count(page), `${symbols.length.toLocaleString('en')} symbols`);
     await page.goto(site.address + '/?q=trash&role=time&size=32&symbol=Save');
     await page.click('#none button:has-text("Show every role")');
@@ -307,10 +315,10 @@ const checks = {
     const page = await open(browser, '/', {ready: false, javaScriptEnabled: false});
     assert.equal(await page.locator('#grid .cell:visible').count(), 160);
     for (const what of ['#q', '#look', '#theme']) assert.equal(await page.isVisible(what), false, what);
-    await page.click('a[href="/icons/"]');
+    await page.click('a[href="/icons/"]'); await page.waitForURL('**/icons/', {waitUntil: 'load'});
     const links = await page.$$eval('.all a', all => all.map(a => a.getAttribute('href')));
     assert.deepEqual(links.sort(), symbols.map(s => `/icons/${s.name}/`).sort());
-    await page.click('.all a[href="/icons/Save/"]');
+    await page.click('.all a[href="/icons/Save/"]'); await page.waitForURL('**/Save/', {waitUntil: 'load'});
     assert.equal(await page.textContent('h1'), 'Save');
     assert.equal(await page.locator('.px svg:visible').count(), 2);
     const broken = await open(browser, '/', {ready: false, before: p => p.route('**/app.js*', r => r.abort())});
@@ -343,6 +351,7 @@ const checks = {
     await press('Enter'); await chosen(page, 'Ringer'); await press('Escape'); assert.equal(await at(), 'Ringer');
     await press('ArrowUp'); assert.equal(await at(), 'q');
     await press('Escape'); assert.equal(await page.inputValue('#q'), '');
+    await page.keyboard.type('x'); await page.click('#clear'); assert.deepEqual([await page.inputValue('#q'), await at()], ['', 'q']);
     assert.equal(await page.locator('#grid .cell[tabindex="0"]').count(), 1);
   },
 
@@ -403,8 +412,25 @@ const checks = {
     assert.deepEqual(away, []);
   },
 
+  async names(browser) {
+    const page = await open(browser, '/?names=yes&size=64');
+    const labels = await page.$$eval('#grid .cell', all => all.slice(0, 60).map(c => { const b = c.querySelector('b'), s = c.querySelector('svg').getBoundingClientRect(); return [b.textContent, c.getAttribute('aria-label'), b.getBoundingClientRect().top >= s.bottom, b.getBoundingClientRect().bottom <= c.getBoundingClientRect().bottom + 1]; }));
+    assert.ok(labels.every(([a, b, under, inside]) => a === b && under && inside), JSON.stringify(labels[0]));
+    await pick(page, 'names', '');
+    assert.equal(await page.locator('#grid .cell b').count(), 0);
+  },
+
+  /* The open symbol's cell stays in sight beside the panel and above the sheet. */
+  async chosenInSight(browser) {
+    for (const view of [DESKTOP, TABLET, PHONE]) for (const name of ['Save', symbols[1500].name]) {
+      const page = await open(browser, `/?symbol=${name}`, {view, reducedMotion: 'reduce'});
+      await chosen(page, name); await settled(page);
+      assert.ok(await page.evaluate(() => { const b = document.querySelector('#grid [aria-current=true]').getBoundingClientRect(); return [[b.left + 4, b.top + 4], [b.right - 4, b.bottom - 4]].every(([x, y]) => document.elementFromPoint(x, y)?.closest('[aria-current=true]')); }), `${name} at ${view.width}`);
+    }
+  },
+
   async layouts(browser) {
-    for (const [view, how] of [[DESKTOP, 'beside'], [TABLET, 'over'], [PHONE, 'sheet']]) {
+    for (const [view, how] of [[DESKTOP, 'beside'], [TABLET, 'beside'], [PHONE, 'sheet']]) {
       const page = await open(browser, '/', {view});
       const width = () => page.$eval('#grid', g => g.clientWidth), wide = await width();
       await page.click('#grid .cell[aria-label=Folder]'); await chosen(page, 'Folder');
@@ -413,7 +439,7 @@ const checks = {
       const box = await page.$eval('#panel', p => { const b = p.getBoundingClientRect(); return {left: b.left, right: b.right, top: b.top, bottom: b.bottom, scrolls: p.scrollHeight > p.clientHeight}; });
       if (how === 'beside') assert.ok(await width() < wide - 300 && box.right <= view.width);
       else assert.equal(await width(), wide);
-      if (how === 'sheet') assert.ok(box.left === 0 && box.right === view.width && Math.round(box.bottom) === view.height && box.bottom - box.top <= view.height * .8 + 1 && box.scrolls, JSON.stringify(box));
+      if (how === 'sheet') assert.ok(box.left === 0 && box.right === view.width && Math.round(box.bottom) === view.height && box.bottom - box.top <= view.height * .72 + 1 && box.scrolls, JSON.stringify(box));
       const grid = await page.evaluate(() => [...document.querySelectorAll('.px')].map(p => p.clientWidth / +p.dataset.n));
       assert.ok(grid.every(Number.isInteger), `a pixel is ${grid} wide`);
       await page.evaluate(() => scrollTo(0, 2500)); await settled(page);
@@ -426,15 +452,7 @@ const checks = {
     assert.equal(await still.$eval('#panel', p => getComputedStyle(p).animationName), 'none');
   },
 
-  async axe(browser) {
-    const faults = async page => { await page.evaluate(axe.source); return page.evaluate(async () => (await window.axe.run(document, {resultTypes: ['violations']})).violations.map(v => `${v.id}: ${v.nodes.slice(0, 3).map(n => n.target).join(' | ')}`)); };
-    for (const colorScheme of ['light', 'dark']) await Promise.all([DESKTOP, PHONE].flatMap(view => ['/', '/?symbol=Save&q=save', '/?q=xqzw', '/icons/Save/', '/icons/', '/404.html'].map(async path => {
-      const page = await open(browser, path, {view, colorScheme, ready: path.startsWith('/?') || path === '/', reducedMotion: 'reduce'});
-      if (path.includes('symbol=')) await chosen(page, 'Save');
-      else if (view === PHONE && path === '/') await page.click('#open-look');
-      assert.deepEqual(await faults(page), [], `${path} ${view.width} ${colorScheme}`);
-      await page.context().close();
-    })));
+  async axeSeesAFault(browser) {
     const page = await open(browser, '/icons/Save/', {ready: false});
     await page.$eval('main', m => m.insertAdjacentHTML('beforeend', '<button></button><p style="color:#ccc;background:#fff">pale</p>'));
     assert.equal((await faults(page)).length, 2);
@@ -444,8 +462,19 @@ const checks = {
     assert.equal(await grid.getAttribute('#count', 'role'), 'status');
   },
 };
+for (const colorScheme of ['light', 'dark']) for (const view of [DESKTOP, PHONE]) checks[`axe ${colorScheme} ${view.width}`] = async browser => {
+  /* The long list has one look: once wide and light, once narrow and dark. */
+  const paths = ['/', '/?symbol=Save&q=save&names=yes', '/?q=xqzw', '/icons/Save/', '/404.html', ...((colorScheme === 'light') === (view === DESKTOP) ? ['/icons/'] : [])];
+  for (const path of paths) {
+    const page = await open(browser, path, {view, colorScheme, ready: path.startsWith('/?') || path === '/', reducedMotion: 'reduce'});
+    if (path.includes('symbol=')) await chosen(page, 'Save');
+    else if (view === PHONE && path === '/') await page.click('#open-look');
+    assert.deepEqual(await faults(page), [], path);
+    await page.context().close();
+  }
+};
 checks.firstPicture.alone = true;  /* it measures time as it passes */
-for (const name of ['search', 'pixels', 'filters', 'colours', 'direction', 'keys', 'touch', 'history', 'theme', 'layouts']) checks[name].every = true;
+for (const name of ['search', 'pixels', 'filters', 'colours', 'direction', 'keys', 'touch', 'history', 'theme', 'layouts', 'chosenInSight']) checks[name].every = true;
 
 const file = (s, style, size) => {
   const own = `${style}/${s.name}${size === 20 ? '.20' : ''}.svg`;

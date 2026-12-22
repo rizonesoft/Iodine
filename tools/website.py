@@ -99,7 +99,8 @@ class Site:
 
     def article(self, s, related):
         name, codes = s["name"], self.codes[s["name"]]
-        says = escape(s["meaning"][:1].upper() + s["meaning"][1:]).rstrip(".")
+        same = re.sub(r"\W", "", s["meaning"]).lower() == name.lower()   # "Save" need not say "save" under it
+        says = "" if same else f'<p class="says">{escape(s["meaning"][:1].upper() + s["meaning"][1:]).rstrip(".")}.</p>'
         large = "".join(f'<figure><div class="px" data-n="{n}" style="--n:{n}">{self.svg(name, "regular", n)}</div><figcaption>{n} pixels</figcaption></figure>' for n in (16, 20))
         styles = "".join(f'<label><input type="radio" name="shown" value="{style}"{" checked" if style == "regular" else ""} disabled>'
                          f'<span class="true">{self.svg(name, style, 16)}{self.svg(name, style, 20)}</span>{style.capitalize()}</label>' for style in s["styles"])
@@ -116,7 +117,7 @@ class Site:
             facts.append(("Also called", escape(", ".join(self.names[name]))))
         facts.append(("Right to left", "Flips" if s["mirror"] else "Stays as it is"))
         few = f'<h2>Related symbols</h2><div class="few">{"".join(self.cell(n, 20, 20) for n in related)}</div>' if related else ""
-        return (f'<article class="symbol{" flips" if s["mirror"] else ""}"><h1>{name}</h1><p class="says">{says}.</p>'
+        return (f'<article class="symbol{" flips" if s["mirror"] else ""}"><h1>{name}</h1>{says}'
                 f'<div class="pixels">{large}</div>'
                 '<div class="seg view" role="radiogroup" aria-label="Large view" hidden><label><input type="radio" name="view" value="pixels" checked>Pixels</label><label><input type="radio" name="view" value="outline">Outline</label></div>'
                 f'<h2 id="styles">Styles at true size</h2><div class="styles" role="radiogroup" aria-labelledby="styles">{styles}</div>'
@@ -166,9 +167,10 @@ class Site:
                 self.page(f"icons/{old}/", f"{old} is gone, Iodine", f"The symbol {old} is no longer part of Iodine.",
                           plain.format(f'<h1>{old} is gone</h1><p class="lead">This symbol is no longer part of Iodine. <a href="/?q={old}">Search for one like it</a> or see <a href="/icons/">all symbols</a>.</p>'),
                           '<meta name="robots" content="noindex">\n')
-        listed = "".join(f'<h2 id="{r}">{r.capitalize()}</h2><ul class="all">{"".join(f"<li><a href=/icons/{n}/>{n}</a></li>" for n in sorted((s["name"] for s in self.symbols if s["role"] == r), key=str.lower))}</ul>' for r in sorted(counts))
+        listed = "".join(f'<h2 id="{r}">{r.capitalize()}</h2><ul class="all">{"".join(f"<li><a href=/icons/{n}/>{self.svg(n, "regular", 20)}{n}</a></li>" for n in sorted((s["name"] for s in self.symbols if s["role"] == r), key=str.lower))}</ul>' for r in sorted(counts))
+        jump = "".join(f'<a href="#{r}">{r.capitalize()} ({counts[r]:,})</a>' for r in sorted(counts))
         self.page("icons/", f"All {number} symbols, Iodine", f"Every symbol of Impossible OS by name, in {len(counts)} roles.",
-                  plain.format(f'<a class="back" href="/">Search the symbols</a><h1>All {number} symbols</h1>{listed}'))
+                  plain.format(f'<a class="back" href="/">Search the symbols</a><h1>All {number} symbols</h1><nav class="jump" aria-label="Roles">{jump}</nav>{listed}'))
         self.page("404.html", "Not found, Iodine", "This page is not here.",
                   plain.format('<h1>This page is not here</h1><p class="lead">The address may be mistyped, or the symbol may have another name. <a href="/">Search the symbols</a> or see <a href="/icons/">all of them</a>.</p>'),
                   '<meta name="robots" content="noindex">\n')

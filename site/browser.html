@@ -1,19 +1,21 @@
 <div class="shell">
 <form class="side" id="look" aria-label="Look and filter" autocomplete="off">
 <h2>Look</h2>
-<div class="row"><label for="size">Size <span id="size-now">40 px</span></label><input id="size" type="range" min="0" max="7" step="1" value="3" aria-describedby="size-says"><p class="hint" id="size-says">The 20 px drawing, twice as large</p></div>
+<div class="row"><label for="size">Size <span id="size-now">40 px</span></label><input id="size" type="range" min="0" max="7" step="1" value="3" list="sizes" aria-describedby="size-says"><datalist id="sizes"><option value="0"><option value="1"><option value="2"><option value="3"><option value="4"><option value="5"><option value="6"><option value="7"></datalist><p class="hint" id="size-says">The 20 px drawing, twice as large</p></div>
 <div class="row"><span class="name" id="n-style">Style</span><div class="seg" role="radiogroup" aria-labelledby="n-style"><label><input type="radio" name="style" value="regular" checked>Regular</label><label><input type="radio" name="style" value="filled">Filled</label><label><input type="radio" name="style" value="accent">Accent</label></div></div>
 <div class="row"><div class="colours"><div class="colour"><label for="colour">Colour</label><input id="colour" type="color" value="#0b1830"></div><div class="colour"><label for="accent">Accent colour</label><input id="accent" type="color" value="#0a5fc4"></div></div><button class="text" id="reset" type="button" hidden>Reset the colours</button></div>
 <div class="row"><span class="name" id="n-dir">Direction</span><div class="seg" role="radiogroup" aria-labelledby="n-dir"><label><input type="radio" name="dir" value="ltr" checked>Left to right</label><label><input type="radio" name="dir" value="rtl">Right to left</label></div></div>
+<div class="row"><span class="name" id="n-names">Names</span><div class="seg" role="radiogroup" aria-labelledby="n-names"><label><input type="radio" name="names" value="" checked>Hidden</label><label><input type="radio" name="names" value="yes">Shown</label></div></div>
 <h2>Show</h2>
 <div class="row"><span class="name" id="n-font">In the Iodine font</span><div class="seg" role="radiogroup" aria-labelledby="n-font"><label><input type="radio" name="font" value="" checked>All</label><label><input type="radio" name="font" value="yes">Yes</label><label><input type="radio" name="font" value="no">No</label></div></div>
-<div class="roles" role="radiogroup" aria-label="Role">
+<span class="name" id="n-role">Role</span>
+<div class="roles" role="radiogroup" aria-labelledby="n-role">
 {{roles}}
 </div>
 </form>
 <main class="main" id="main" tabindex="-1">
 <div class="intro"><h1>The symbols of Impossible OS</h1><p>Drawn pixel by pixel for 16 and for 20.</p></div>
-<div class="bar"><form class="field" id="search" role="search">{{icon:Search}}<label class="sr" for="q">Search the symbols</label><input id="q" type="search" placeholder="Search by name, meaning or code point" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" enterkeyhint="search"><kbd aria-hidden="true">/</kbd></form>
+<div class="bar"><form class="field" id="search" role="search">{{icon:Search}}<label class="sr" for="q">Search the symbols</label><input id="q" type="search" placeholder="Name, meaning or code point" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" enterkeyhint="search"><kbd aria-hidden="true">/</kbd><button class="ib" id="clear" type="button" aria-label="Clear the search" hidden>{{icon:Cancel}}</button></form>
 <button class="btn" id="open-look" type="button" aria-expanded="false" aria-controls="look">Look and filter</button>
 <p class="count" id="count" role="status">{{count}} symbols</p></div>
 <div class="work" id="work">

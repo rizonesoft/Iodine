@@ -45,10 +45,11 @@ Desktop, 1100 wide and more:
 
 - The side (240) and the panel (380) stay in view; the page scrolls the grid. Without a chosen symbol there is no panel and the grid has its room.
 - Above the search stands one line, "The symbols of Impossible OS", and under it "Drawn pixel by pixel for 16 and for 20." Both scroll away; the search stays.
-- Cells are 72 high and at least 72 wide, without borders or gaps; a size over 56 makes them 16 larger than the symbol. Hovered: `--bg2`. Focused: the ring. Chosen: `--lit`. No name under a symbol; its name is its label and its tooltip.
-- 800 to 1099: the panel lies over the right of the grid.
+- Cells are 72 high and at least 72 wide, without borders or gaps; a size over 56 makes them 16 larger than the symbol. Hovered: `--bg2`. Focused: the ring. Chosen: `--lit`. The name of a symbol is its label and its tooltip, and stands under it when "Names" is on.
+- 800 to 1099: the settings move behind the button "Look and filter" beside the search, so that the grid and the panel stand side by side.
+- The open symbol's cell is always in sight, beside the panel or above the sheet. A line stands under the search as soon as symbols pass below it.
 
-Phone, below 800: search under the header, stays in view; a button "Look and filter" opens the settings above the grid; cells are 64 or more; the panel is a sheet from the bottom, at most 80 percent high, with its own scroll and a close button.
+Phone, below 800: search under the header, stays in view; a button "Look and filter" opens the settings above the grid; cells are 64 or more; the panel is a sheet from the bottom, at most 72 percent high, with its own scroll and a close button.
 
 Settings, one row each:
 
@@ -56,8 +57,9 @@ Settings, one row each:
 - **Style**: Regular, Filled, Accent. Shows the symbols that have the style.
 - **Colour** and **Accent colour**: colour fields, with "Reset" when changed. At first the theme's text and accent.
 - **Direction**: left to right, right to left. Right to left turns the symbols that flip.
+- **Names**: hidden, shown. At first hidden.
 - **In the font**: all, in Iodine, not in Iodine.
-- **Role**: all or one, with counts under the present search and filters.
+- **Role**: all or one, with counts under the present search and filters; a role without a symbol is dimmed.
 
 ## A symbol
 
@@ -69,17 +71,24 @@ One article, the same in the panel and on the page `/icons/<Name>/`:
 4. Facts: role, code points or "None", whether the Iodine font has it and which version, Fluent names, other and old names, whether it flips right to left.
 5. Related symbols, 12 at most, as cells.
 
+On a page of its own, 1000 wide and more, the styles and the facts stand beside the drawings. A meaning that only repeats the name is left out.
+
 The panel has "Open its page", previous and next, and close.
 
 ## States
 
 - Before the script runs: the first 160 symbols are in the page as links. Without scripts they stay, with a link to the list of all symbols, `/icons/`.
-- Nothing found: "No symbol for 'xyz'." with buttons that drop the search or the filter that empties it.
+- Nothing found: "No symbol for “xyz”" with buttons that drop the search or the filter that empties it, and three other words to try.
+- The search has a button that clears it.
 - Data that does not load: "The symbols could not be loaded" with "Try again". A site published anew while the page was open says so, and "Try again" loads the page.
 - A filter that leaves the open symbol out: the panel stays, without previous and next.
 - Without scripts, or when the script fails to load: the settings, the search and the switch of light and dark are not shown.
 - An address with an unknown symbol, role or setting: ignored, the rest applies.
 - An old name: its page leads to the present symbol; a name that is gone says so and offers the search.
+
+## The list, `/icons/`
+
+Every symbol with its 20 pixel drawing and its name, in columns by role, with links to the roles on top.
 
 ## Keys
 
