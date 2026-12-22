@@ -133,26 +133,43 @@ Looks and works almost like lucide.dev/icons (operator, 2026-12-22), in the look
 
 ## 3. Exports
 
+> **Started:** 2026-12-22T20:42:00Z
+
 What a person sees is what they get: the size, colour and style they chose.
 
 **Phase:** 1
 **Needs:** none
 **Surface:** yes
-**Fidelity:** the files and code equal the drawing shown.
+**Fidelity:** `design/SPEC.md`
 **Job:** leave with the symbol in the form one needs.
 **Treatment:** part of the detail panel of section 2 and of its selection bar.
 **Chrome:** copy and download for each kind; nothing else.
+**Threat model:** everything is made in the visitor's own browser from the data of the page; nothing is sent anywhere. Names come from `symbols/`, which §1 checked, colours and sizes only from the known values of §2, so no text of a visitor gets into a file or into code. A refused clipboard, a lost connection and a browser without scripts are expected; the pages of §2 work without them. Readers use current Chrome, Edge, Firefox and Safari, by mouse, touch, keys and screen reader. The tests run on Linux with Python 3.13, Node 24 and clang.
+
+**Corrected 2026-12-22, before the plan review:**
+
+- One module, `site/export.js`, makes every kind from the drawing and the settings; the panel, a symbol's page and the selection call it. It draws nothing itself: a drawing comes from the data of §2.
+- An export has the drawing its size is a whole multiple of, as §2 shows it: 16 for 16, 24, 32, 48, 64, 96, 128, 256 and 512, and 20 for 20 and 40. Only 24 is no whole multiple; it is the 16 pixel drawing one and a half times as large, and says so.
+- "As drawn" is the SDK's own file, byte for byte. "For a page" has the chosen size and colours, takes the colour of the text when none was chosen, needs no `xmlns` and has masks with names of their own.
+- In an Accent drawing the part named accent gets the chosen accent colour, or `#0078D4` when none was chosen, because a file has no theme.
+- The direction counts: right to left gives the flipped drawing of a symbol that flips.
+- C names follow Impossible UI: `IM_ICON_` and the name in capitals with `_` between its words. The names are read from the SDK's two headers at the recorded commit, not guessed; a symbol of the second part also gets its header and `im_icon_add_more()`.
+- The selection is a choice of names, kept while one searches and filters, and not in the address.
 
 **Build order:**
 
-1. Write one function for each kind. Done when: its result is checked by reading it back.
+1. Write one function for each kind in `site/export.js`. Done when: its result is checked by reading it back.
 2. Put them on the symbol and on a selection. Done when: copy and download both work.
+3. Offer the whole set. Done when: one address gives all symbols.
 
-- [ ] Copy or download SVG, as drawn and tidied for a page. Done when: the exported file renders equal to the SDK drawing at 16 and 20 pixels. Cheaper substitute: the raw file alone.
-- [ ] Save PNG at 16 to 512 pixels, with a clear or a chosen background, and ICO with the sizes of Windows. Done when: each file is read back at the right size, and 16 and 20 equal the pixels of the SDK. Cheaper substitute: one size.
-- [ ] Copy code: C for Impossible UI (`im_icon`), HTML, CSS with the font, a data address, React, Vue and Svelte, and the character for XAML and Win32 where a code point exists. Done when: each piece is compiled or run in a test, and a symbol the font lacks offers no font code. Cheaper substitute: C alone.
-- [ ] Choose many symbols and take them as one ZIP, one SVG sprite or a JSON list, and offer the whole set and the font of the latest Impossible Fonts release. Done when: the ZIP opens in Windows and holds exactly the choice, with the licence. Cheaper substitute: one at a time.
-- [ ] Write `docs/use.md`: how each export is used. Done when: each example in it is run by a test. Cheaper substitute: a list of buttons.
+- [ ] Write the design of the exports and of the selection into `design/SPEC.md`: where each control stands in the panel, on the page and on a phone, its words, and what it says after a copy, a download and a refusal. Done when: the built site matches it in both themes at the three widths. Cheaper substitute: buttons placed while building.
+- [ ] Copy or download SVG, as drawn and for a page. Done when: "as drawn" equals the SDK's file byte for byte, and "for a page" renders the same pixels at 16 and 20 for both parts, all styles, masks and a flipped symbol. Cheaper substitute: the raw file alone.
+- [ ] Save PNG at 16, 20, 24, 32, 40, 48, 64, 96, 128, 256 and 512 pixels, with a clear or a chosen background, copy it as a picture, and save ICO with 16, 20, 24, 32, 40, 48, 64 and 256. Done when: each file is read back at the right size by Python, 16 and 20 equal the pixels of the SDK's drawing in the same browser, the background fills every clear pixel, and Windows opens the ICO with each size. Cheaper substitute: one size.
+- [ ] Copy code: C for Impossible UI (`im_icon_draw`), HTML, CSS with the font, a data address, React, Vue and Svelte, and the character for XAML and Win32 where the font has it. Done when: each piece is compiled or run in a test (C against the SDK's headers, components with their own compilers, XAML and Win32 text read back as the code point), and a symbol the font lacks offers no font code. Cheaper substitute: C alone.
+- [ ] Choose many symbols, by mouse with Ctrl and Shift, by touch, by key, or all that a search shows, and take them as one ZIP, one SVG sprite or a JSON list. Done when: a browser test chooses in each way, the ZIP opens in Python and in Windows and holds exactly the choice with the licence, the sprite shows each symbol, the list names each with its drawing, and leaving the choice brings the grid back as it was. Cheaper substitute: one at a time.
+- [ ] Offer the whole set as `/download/iodine-symbols.zip`, made by `tools/website.py`, and the font of the latest Impossible Fonts release. Done when: the archive holds every drawing of the copy, byte for byte, with the licence and the commit, two builds give the same bytes, and the font address answers with the font. Cheaper substitute: a link to the SDK's folder.
+- [ ] Say what happened after each copy and download, also to a screen reader, and offer the text in a field when the clipboard refuses. Done when: a browser test sees both, and axe finds nothing in the panel, the menu and the selection bar. Cheaper substitute: silence.
+- [ ] Write `docs/use.md`: how each export is used. Done when: each example in it is run by a test and is what the site gives. Cheaper substitute: a list of buttons.
 - [ ] Commit: `site: exports`
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0, and the new tests fail when their production change is reverted.
