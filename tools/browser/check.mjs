@@ -503,7 +503,7 @@ for (const colorScheme of ['light', 'dark']) for (const view of [DESKTOP, PHONE]
   }
 };
 checks.firstPicture.alone = true;  /* it measures time as it passes */
-for (const name of ['search', 'pixels', 'filters', 'colours', 'direction', 'keys', 'touch', 'history', 'theme', 'layouts', 'chosenInSight']) checks[name].every = true;
+for (const name of ['search', 'pixels', 'filters', 'colours', 'direction', 'keys', 'touch', 'history', 'theme', 'layouts', 'chosenInSight', 'settingsInLine']) checks[name].every = true;
 
 const file = (s, style, size) => {
   const own = `${style}/${s.name}${size === 20 ? '.20' : ''}.svg`;
@@ -513,6 +513,7 @@ const wanted = (process.env.CHECK_BROWSERS ?? 'chromium,firefox,webkit').split('
 const launched = Object.fromEntries(await Promise.all(wanted.map(async n => [n, await browsers[n].launch()])));
 for (const n of wanted) for (const [name, check] of Object.entries(checks)) if (name.includes(only) && (n === 'chromium' || check.every)) work.push([n, name, check]);
 let failed = 0;
+if (!work.length) throw new Error(`no check is named like "${only}"`);
 async function one([n, name, check]) {
   const from = Date.now(), made = [];
   const watched = {newContext: async o => { const c = await launched[n].newContext(o); made.push(c); return c; }, browserType: () => launched[n].browserType()};

@@ -75,7 +75,7 @@ What it accepts from the SDK: `index.json` is a list of symbols with a plain nam
 - [x] Commit and push a changed copy with `tools/sync.py --push`. Done when: two clones that sync the same batch into one repository leave one commit, a clone with an older batch never takes the newer one back, a commit someone else pushed meanwhile stays, a lost answer makes no second commit, only files in `symbols/` are in it, staged work and unpushed commits of the checkout are untouched, and a run without a change makes none. Cheaper substitute: a push that fails when it loses the race.
 - [x] Run it every hour in `.github/workflows/sync.yml`, one at a time, and by hand, with the whole history and `contents: write`. Done when: a run on GitHub takes a newer batch over an older copy and a fresh clone holds the recorded commit file by file, a second run changes nothing, and a refusal makes the run red. Cheaper substitute: a daily run.
 - [x] Run `python3 -m unittest discover -s tests`, `scripts/todo-graph.py validate` and `plan --check` in `.github/workflows/tests.yml` on every push, and as a part of each run of `sync.yml`, on the very commit it pushed. Done when: its run of a commit made by `sync.yml` is green with more than no test, and a failing test makes the step fail. Cheaper substitute: tests run by hand.
-- [x] Commit: `sync: symbols of Impossible SDK, copied and repaired`
+- [ ] Commit: `sync: symbols of Impossible SDK, copied and repaired`
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0, and the new tests fail when their production change is reverted.
 

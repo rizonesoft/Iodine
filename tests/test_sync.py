@@ -176,6 +176,8 @@ class Input(Case):
             'd="M1 1L2': picture(16, 1).replace("M1.5 1L8 1A0.5 0.5 0 0 1 9 9Z", "M1 1L2"),
             "not drawn for 16": picture(20, 1),
             "<path> without d": picture(16, 1, "<path/>"),
+            'd="M\uff10': whole.replace("M1.5 1L8 1", "M\uff10 \uff10L\u0661 \u0661"),
+            'stroke-width="\u0661"': whole.replace('"1.0"', '"\u0661"'),
             'stroke-width="-1"': whole.replace('"1.0"', '"-1"'),
             "no path": whole[:whole.index("<path")] + "</svg>",
             "a mask that is not there": picture(16, 1, '<g mask="url(#gone)"><path d="M1 1"/></g>'),
@@ -262,6 +264,14 @@ class Drift(Case):
         shutil.rmtree(self.top)
         self.top.symlink_to(self.outside)
         self.repaired("symbols: not a folder")
+
+    def test_nothing_is_looked_up_through_a_linked_folder(self):
+        shutil.rmtree(self.top)
+        self.top.symlink_to(self.outside)
+        looked, lstat = [], Path.lstat
+        with mock.patch.object(Path, "lstat", lambda path: looked.append(path) or lstat(path)):
+            sync.remembered(self.top.parent)
+        self.assertEqual([], [p for p in looked if self.top in p.parents])
 
     def test_the_record_itself(self):
         path = self.top / "sync.json"

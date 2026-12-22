@@ -36,14 +36,14 @@ NAME = re.compile(r"[A-Za-z][A-Za-z0-9]{0,79}")
 CODEPOINT = re.compile(r"U\+(?!D[89A-F][0-9A-F]{2}$)(?:[0-9A-F]{4}|[1-9A-F][0-9A-F]{4}|10[0-9A-F]{4})")  # one spelling for each character
 SHA = re.compile(r"[0-9a-f]{40}")
 SVG = "{http://www.w3.org/2000/svg}"
-NUMBER = r"-?\d+(?:\.\d+)?"
+NUMBER = r"-?[0-9]+(?:\.[0-9]+)?"   # not \d, which takes the digits of every script
 COLOUR = re.compile(r"none|currentColor|#fff|#000")
-PAINT = {"fill": COLOUR, "stroke": COLOUR, "stroke-width": re.compile(r"\d+(?:\.\d+)?"),
+PAINT = {"fill": COLOUR, "stroke": COLOUR, "stroke-width": re.compile(r"[0-9]+(?:\.[0-9]+)?"),
          "stroke-linecap": re.compile("round|butt|square"), "stroke-linejoin": re.compile("round|miter|bevel")}
 IDENTITY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 # Every element and attribute a drawing may have: the website puts drawings into its pages.
 DRAWING = {
-    "svg": {"viewBox": re.compile(r"0 0 \d+ \d+"), "width": re.compile(r"\d+"), "height": re.compile(r"\d+")},
+    "svg": {"viewBox": re.compile("0 0 [0-9]+ [0-9]+"), "width": re.compile("[0-9]+"), "height": re.compile("[0-9]+")},
     "defs": {},
     "mask": {"id": IDENTITY, "maskUnits": re.compile("userSpaceOnUse"), **{k: re.compile(NUMBER) for k in ("x", "y", "width", "height")}},
     "rect": {**PAINT, **{k: re.compile(NUMBER) for k in ("x", "y", "width", "height")}},
@@ -337,7 +337,7 @@ def remembered(root):
     """The newest whole record: of the folder, else of the history of this repository."""
     folder = root / "symbols"
     with contextlib.suppress(OSError):
-        if all(stat.S_ISREG((folder / n).lstat().st_mode) for n in (RECORD, MOVED)) and not folder.is_symlink():
+        if not folder.is_symlink() and all(stat.S_ISREG((folder / n).lstat().st_mode) for n in (RECORD, MOVED)):
             if found := whole((folder / RECORD).read_bytes(), (folder / MOVED).read_bytes()):
                 return found
     commits = run("git", "log", "--format=%H", "HEAD", "--", f"symbols/{RECORD}", f"symbols/{MOVED}", cwd=root).decode().split()
