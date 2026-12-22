@@ -36,7 +36,32 @@ jobs:
           exit 1
       - name: The project's own tests
         run: python3 -m unittest discover -s tests   # Python fails a run that finds no test
+        env:
+          EXPORTS_OUT: ${{ runner.temp }}/exports
+      - uses: actions/upload-artifact@v7
+        with:
+          name: exports
+          path: ${{ runner.temp }}/exports
+          include-hidden-files: false
+          if-no-files-found: error
+          retention-days: 5
       - name: The plan
         run: |
           python3 scripts/todo-graph.py validate
           python3 scripts/todo-graph.py plan --check
+
+  windows:   # opens what the site gave, as a person on Windows does
+    needs: tests
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: exports
+          path: exports
+      - name: Windows opens every icon and ZIP
+        shell: pwsh
+        run: ./tests/open-exports.ps1 exports

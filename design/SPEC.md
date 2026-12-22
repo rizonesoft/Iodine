@@ -68,15 +68,50 @@ One article, the same in the panel and on the page `/icons/<Name>/`:
 1. The name, and its meaning as a sentence.
 2. The pixel view: the 16 and the 20 pixel drawing side by side, each shown 160 large (320 on its page) as real pixels over the grid lines, so that a pixel is a whole number of the screen's. A switch shows the outline instead.
 3. The styles, each at its true size of 16 and 20. The chosen one is shown large above; in the panel it is at first the style of the settings.
-4. Facts: role, code points or "None", whether the Iodine font has it and which version, Fluent names, other and old names, whether it flips right to left.
-5. Related symbols, 12 at most, as cells.
+4. Copy or save, see below.
+5. Facts: role, code points or "None", whether the Iodine font has it and which version, Fluent names, other and old names, whether it flips right to left.
+6. Related symbols, 12 at most, as cells.
 
-On a page of its own, 1000 wide and more, the styles and the facts stand beside the drawings. A meaning that only repeats the name is left out.
+On a page of its own, 1000 wide and more, the styles and the facts stand beside the drawings, and "Copy or save" is a band under them over the whole width, its controls on the left and what one gets on the right. A meaning that only repeats the name is left out.
 
 The panel has "Open its page", previous and next, and close.
 
+## Copy or save
+
+One place on each symbol, the same in the panel and on its page:
+
+```text
+| Copy or save                  |
+| As [SVG            v] Size [v]|
+| [ ] Background                |  only for PNG
+| From the 20 px drawing.       |
+| <svg xmlns=...                |  what one gets: the text, or the picture
+| [   Copy   ] [   Save   ]     |
+| Copied: SVG of Save           |  said after each press, also to a screen reader
+| As drawn  Regular 16 20 ...   |  the files of the SDK, plain links, also without scripts
+```
+
+- **As**, in three groups. Picture: SVG, SVG as drawn, PNG, Windows icon (ICO). Code: HTML, Data address, React, Vue, Svelte, and C for Impossible UI where the SDK names the symbol in C. Iodine font, only when the font has the symbol: Character, CSS, XAML, Win32. The last choice is kept for the next symbol.
+- **Size**: 16, 20, 24, 32, 40, 48, 60, 64, 80, 96, 128, 256, 512. At first the size of the settings, on a page 20. The line under it names the drawing used, and says of 24 that it is no whole multiple. "SVG as drawn" has 16 and 20, an icon has all its sizes and shows no control.
+- Colours and direction are those of the settings. On a symbol's own page there are none, so "Colour" stands here, and with the Accent style "Accent colour", each off at first; what is chosen also colours the large view. Without a colour an SVG takes that of the text around it, a PNG or an icon is black and says so, and an accent is `#0078D4`.
+- What one gets stands in full before one takes it: code in a field of its own scroll, ten lines high, with a shade at its foot while there is more, C, CSS and Win32 with their lines unbroken, a picture on white with squares where it is clear.
+- "Copy" is the main action, in `--acc`. An icon has none, because no clipboard takes it: there "Save" is the main one, as in the bar of a choice.
+
+What is said: "Copied: SVG of Save". "Handed to the browser: Save-32.png", because a page is not told whether a file reached the disk. A clipboard that refuses text: "The browser did not allow copying. The text is selected: copy it with Ctrl+C.", with the text in a field that takes the place of the preview. What went wrong is said in `--ink` and semibold. One that refuses a picture: "The browser did not take the picture. Save it instead.", with the focus on "Save". A picture that cannot be made or a file that does not load: it says so, with "Try again" in the place of the preview.
+
+## Choosing many
+
+"Choose", between the search and the count, turns the choosing on. Each cell gets a quiet box of 12 pixels in its corner, a chosen one a tick and `--lit`, with a hair of space to the next cell, and a bar stands at the foot of the window, also when few symbols are shown:
+
+- on the left "18 chosen", with how many of them the search and the filters hide, and under it what is special: which drawings a sprite takes, how many symbols have no drawing in the chosen style and come in Regular;
+- "All shown" and "None";
+- "As": ZIP of SVG files, SVG sprite, JSON list; "Copy" for the list, "Save", "Done".
+
+A click, a tap, Enter or Space chooses a symbol or lets it go; Shift with a click, an arrow or Space takes everything from the last one. The choice stays while one searches and filters, and after "Done" until the page is left. On a phone the bar takes three lines (the count with "All shown" and "None", what is special, "As" with "Save" and "Done") and an open sheet closes first. Data that does not load: "The drawings could not be loaded. Your choice is still here: try again."
+
 ## States
 
+- Under the grid, "All drawings as a ZIP" gives every file of the copy at once, and "Iodine" the font of the release the site was built with.
 - Before the script runs: the first 160 symbols are in the page as links. Without scripts they stay, with a link to the list of all symbols, `/icons/`.
 - Nothing found: "No symbol for “xyz”" with buttons that drop the search or the filter that empties it. When no symbol at all answers to the words, three other words to try as well.
 - The search has a button that clears it.
@@ -92,7 +127,7 @@ Every symbol with its 20 pixel drawing and its name, in columns by role, with li
 
 ## Keys
 
-`/` or Ctrl+K goes to the search. Down from the search enters the grid. Arrows, Home, End, Page Up and Page Down move in it; Enter opens the panel and moves into it; Escape closes the panel and goes back to the cell, or clears the search.
+`/` or Ctrl+K goes to the search. Down from the search enters the grid. Arrows, Home, End, Page Up and Page Down move in it; Enter opens the panel and moves into it; Escape closes the panel and goes back to the cell, or clears the search, or ends the choosing.
 
 ## Motion
 

@@ -207,7 +207,7 @@ class Input(Case):
                              ("Add: a field", lambda i: (i / "index.json").write_text(json.dumps([{k: v for k, v in r.items() if k != "codepoint"} for r in self.sdk.rows]))),
                              ("another mirror", lambda i: (i / "manifest.json").write_text((i / "manifest.json").read_text().replace("false", "0"))), ("Add: a field", row(mirror=0)), ("Add: a field", row(meaning=" ")),
                              ("Add: a field", row(fluent="Add")), ("another meaning", row(meaning="something else")),
-                             ("another codepoint", row(codepoint=None)),
+                             ("another codepoint", row(codepoint=None)), ("no name in C", row(c="IM_ICON_ADD); evil(")), ("no name in C", row(c=7)),
                              ("another shape", lambda i: (i / "index.json").write_text("{}")),
                              ("is not in index.json", lambda i: (i / "manifest.json").write_text('[{"name": "Nobody"}]')),
                              ("is not in index.json", lambda i: (i / "manifest.json").write_text('[{"name": ["Add"]}]')),

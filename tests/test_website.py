@@ -30,6 +30,7 @@ class Small(unittest.TestCase):
         self.root = Path(place.name)
         for name in ("site", "identity"):
             shutil.copytree(ROOT / name, self.root / name)
+        shutil.copy(ROOT / "LICENSE", self.root)
         top, own = ROOT / "symbols", self.root / "symbols"
         rows = json.loads((top / "index.json").read_text())
         self.rows = [r for r in rows if r["name"] in NEEDED] + [r for r in rows if not r["codepoint"] and len(r["styles"]) == 3][:3]
@@ -97,10 +98,26 @@ class Pages(Small):
     def test_the_font_says_which_symbols_it_has(self):
         files = self.build()
         table = {s[0]: s for s in json.loads(files["data/symbols.json"])["symbols"]}
-        self.assertEqual((1, 0), (table["Save"][7], table["SaveAs"][7]))
+        self.assertEqual(("E74E", 0), (table["Save"][7], table["SaveAs"][7]))
         self.assertIn("In 9.9", files["icons/Save/index.html"].decode())
         self.assertIn("Not in the font", files["icons/SaveAs/index.html"].decode())
         self.assertIn("GlobalNavigationButton", table["GlobalNavButton"][8])
+
+    def test_the_files_of_the_sdk_are_published_and_linked(self):
+        self.rows[0]["c"] = "IM_ICON_X"
+        self.write("index.json", self.rows)
+        files = self.build()
+        for r in self.rows:
+            page = files[f"icons/{r['name']}/index.html"].decode()
+            for style in r["styles"]:
+                for size in (16, 20):
+                    path, more = file_of(r["name"], style, size, True), file_of(r["name"], style, size, False)
+                    there = self.root / "symbols" / path
+                    self.assertEqual((there if there.exists() else self.root / "symbols" / more).read_bytes(), files[f"svg/{path}"])
+                    self.assertIn(f'<a href="/svg/{path}" download', page)
+            self.assertEqual(r is self.rows[0], 'data-c="IM_ICON_X"' in page)
+            self.assertEqual(r["name"] in ("Save", "GlobalNavButton"), "data-code=" in page)
+            self.assertIn('data-font="https://github.com/rizonesoft/ImpossibleFonts/releases/download/v9.9/iodine.zip"', page)
 
     def test_a_change_of_anything_is_another_batch(self):
         first = website.Site(self.root, FONTS).batch
@@ -145,8 +162,6 @@ class Drawings(unittest.TestCase):
                         continue
                     first = (ROOT / "symbols" / file_of(s["name"], style, size, True)).exists()
                     source = (ROOT / "symbols" / file_of(s["name"], style, size, first)).read_text().rstrip()
-                    for n, own in enumerate(re.findall(r'\bid="([^"]+)"', source)):
-                        drawing = drawing.replace(f'id="m{n}"', f'id="{own}"').replace(f"url(#m{n})", f"url(#{own})")
                     self.assertEqual(source, f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" width="{size}" height="{size}">{drawing}</svg>')
                     seen += 1
         self.assertEqual(sum(2 * len(s["styles"]) for s in site.symbols), seen)

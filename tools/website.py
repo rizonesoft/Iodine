@@ -8,24 +8,26 @@ Impossible Fonts is read. The folder is written beside its place, checked, and
 then takes it in one step: a build that fails leaves the old one as it is.
 """
 import argparse
+import io
 import json
 import math
 import os
 import re
 import sys
+import zipfile
 from collections import Counter, defaultdict
 from html import escape
 from pathlib import Path
 
 import font
-from sync import Refused, digest, discard, exchange, file_of, parse, rows
+from sync import SDK, Refused, digest, discard, exchange, file_of, parse, rows
 
 ROOT = Path(__file__).resolve().parent.parent
 HOME = "https://iodine.impossibleos.co"
 STYLES = ("regular", "filled", "accent")
 FIRST = 160       # symbols that are in the first page itself
 RELATED = 12
-COPIED = ("style.css", "app.js", "search.js", "fonts/inter.woff2", "fonts/plus-jakarta-sans.woff2",
+COPIED = ("style.css", "app.js", "search.js", "export.js", "fonts/inter.woff2", "fonts/plus-jakarta-sans.woff2",
           "fonts/OFL-inter.txt", "fonts/OFL-plus-jakarta-sans.txt")
 
 
@@ -52,12 +54,16 @@ class Site:
         for name, codes in self.codes.items():
             for other in (n for c in codes for n in fonts["codes"].get(c, []) if n != name and n not in self.names[name]):
                 self.names[name].append(other)
-        self.pictures = {}
+        self.pictures, self.drawn, self.parts = {}, {}, {}     # what is in a drawing, the files, first or second part
         for s in self.symbols:
             first = (top / file_of(s["name"], "regular", 16, True)).exists()
             for style in s["styles"]:
                 for size in (16, 20):
-                    self.pictures[s["name"], style, size] = self.inside((top / file_of(s["name"], style, size, first)).read_text())
+                    svg = (top / file_of(s["name"], style, size, first)).read_bytes()
+                    self.pictures[s["name"], style, size] = self.inside(svg.decode())
+                    self.drawn[file_of(s["name"], style, size, True)] = svg      # both parts in one folder
+            self.parts[s["name"]] = 1 if first else 2
+        self.asset = f"https://github.com/{font.FONTS}/releases/download/{fonts['release']}/{font.ASSET}"
         self.templates = {name: (root / "site" / name).read_text() for name in ("page.html", "browser.html")}
         parts = [compact(sorted(self.pictures.items())), *data.values(), compact(fonts), Path(__file__).read_bytes(),
                  *(p.read_bytes() for folder in ("site", "identity") for p in sorted((root / folder).rglob("*")) if p.is_file())]
@@ -69,18 +75,15 @@ class Site:
 
     @staticmethod
     def inside(svg):
-        """What a drawing holds, with its masks numbered."""
-        found = re.fullmatch(r'<svg xmlns="http://www\.w3\.org/2000/svg" viewBox="0 0 (\d+) \1" width="\1" height="\1">(.*)</svg>\s*', svg, re.S)
+        """What a drawing holds: with the same words around it, it is the file again."""
+        found = re.fullmatch(r'<svg xmlns="http://www\.w3\.org/2000/svg" viewBox="0 0 (\d+) \1" width="\1" height="\1">(.*)</svg>\n', svg, re.S)
         if not found:
             raise Refused(f"a drawing opens in a way this build does not know: {svg[:120]}")
-        inner = found[2]
-        for n, own in enumerate(re.findall(r'\bid="([^"]+)"', inner)):
-            inner = inner.replace(f'id="{own}"', f'id="m{n}"').replace(f"url(#{own})", f"url(#m{n})")
-        return inner
+        return found[2]
 
     def svg(self, name, style, drawn, size=None):
         self.count += 1   # every drawing of a page has masks of its own
-        inner = re.sub(r'(\bid="|url\(#)m', rf"\1s{self.count}m", self.pictures[name, style, drawn])
+        inner = re.sub(r'(\bid="|url\(#)', rf"\g<1>s{self.count}-", self.pictures[name, style, drawn])
         size = size or drawn
         return f'<svg viewBox="0 0 {drawn} {drawn}" width="{size}" height="{size}" aria-hidden="true" focusable="false">{inner}</svg>'
 
@@ -120,11 +123,16 @@ class Site:
         if self.names[name]:
             facts.append(("Also called", escape(", ".join(self.names[name]))))
         facts.append(("Right to left", "Flips" if s["mirror"] else "Stays as it is"))
+        given = {"name": name, "mirror": "yes" if s["mirror"] else "", "font": self.asset, "code": there[0] if there else "", "c": s.get("c") or "", "more": "yes" if self.parts[name] == 2 else ""}
+        own = "".join(f' data-{k}="{escape(v)}"' for k, v in given.items() if v)
+        files = "".join(f'<span>{style.capitalize()} ' + " ".join(f'<a href="/svg/{file_of(name, style, n, True)}" download aria-label="{style.capitalize()}, {n} pixels">{n}</a>' for n in (16, 20)) + "</span>" for style in s["styles"])
+        take = (f'<div class="take"{own}><h2>Copy or save</h2>'
+                f'<p class="raw"><b>As drawn</b> {files}</p></div>')
         few = f'<h2>Related symbols</h2><div class="few">{"".join(self.cell(n, 20, 20) for n in related)}</div>' if related else ""
         return (f'<article class="symbol{" flips" if s["mirror"] else ""}"><h1>{name}</h1>{says}'
                 f'<div class="pixels">{large}</div>'
                 '<div class="seg view" role="radiogroup" aria-label="Large view" hidden><label><input type="radio" name="view" value="pixels" checked>Pixels</label><label><input type="radio" name="view" value="outline">Outline</label></div>'
-                f'<h2 id="styles">Styles at true size</h2><div class="styles" role="radiogroup" aria-labelledby="styles">{styles}</div>'
+                f'<h2 id="styles">Styles at true size</h2><div class="styles" role="radiogroup" aria-labelledby="styles">{styles}</div>{take}'
                 f'<dl class="facts">{"".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in facts)}</dl>{few}</article>')
 
     def related(self):
@@ -155,7 +163,7 @@ class Site:
                           for v, t, n in [("", "All roles", total)] + [(r, r.capitalize(), counts[r]) for r in sorted(counts)])
         self.page("", "Impossible Iodine: the symbols of Impossible OS", f"Find any of {number} symbols by name, meaning or code point and see its pixels. Drawn for 16 and for 20 pixels, in Regular, Filled and Accent.",
                   self.fill(self.templates["browser.html"], roles=roles, count=number, first="".join(self.cell(s["name"], 20, 40) for s in self.symbols[:FIRST]),
-                            commit=self.commit, short=self.commit[:8], release=self.fonts["release"], version=self.fonts["release"].removeprefix("v")))
+                            commit=self.commit, short=self.commit[:8], font=self.asset, release=self.fonts["release"], version=self.fonts["release"].removeprefix("v")))
         plain = '<main class="page" id="main" tabindex="-1">{}</main>'
         for s, related in self.related():
             says = s["meaning"][:1].upper() + s["meaning"][1:].rstrip(".")
@@ -184,6 +192,10 @@ class Site:
         self.files["style.css"] = (self.root / "site/fonts/faces.css").read_bytes() + self.files["style.css"]
         for name in ("icon.ico", "icon.svg", "icon-small.svg", "icon-256.png", "social-preview.png"):
             self.files[name] = (self.root / "identity" / name).read_bytes()
+        licence = (self.root / "LICENSE").read_bytes()
+        self.files["LICENSE.txt"] = licence
+        self.files.update({f"svg/{path}": svg for path, svg in self.drawn.items()})
+        self.files["download/iodine-symbols.zip"] = self.whole(licence)
         self.files["CNAME"] = HOME.removeprefix("https://").encode() + b"\n"
         self.files[".nojekyll"] = b""
         self.files["robots.txt"] = f"User-agent: *\nAllow: /\nSitemap: {HOME}/sitemap.xml\n".encode()
@@ -193,14 +205,27 @@ class Site:
         self.links()
         return self.files
 
+    def whole(self, licence):
+        """Every drawing of the copy, always in the same bytes."""
+        listed = [{"name": s["name"], "meaning": s["meaning"], "role": s["role"], "codepoints": ["U+" + c for c in self.codes[s["name"]]],
+                   "files": [file_of(s["name"], style, n, True) for style in s["styles"] for n in (16, 20)]} for s in self.symbols]
+        about = json.dumps({"source": f"https://github.com/{SDK}", "commit": self.commit, "symbols": listed}, ensure_ascii=False, indent=1) + "\n"
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as made:
+            for path, content in [("LICENSE.txt", licence), ("symbols.json", about.encode()), *sorted(self.drawn.items())]:
+                entry = zipfile.ZipInfo(path, (1980, 1, 1, 0, 0, 0))
+                entry.compress_type, entry.external_attr, entry.create_system = zipfile.ZIP_DEFLATED, 0o644 << 16, 3
+                made.writestr(entry, content)
+        return out.getvalue()
+
     def data(self):
         roles = sorted({s["role"] for s in self.symbols})
         table = []
         for s in self.symbols:
             codes = self.codes[s["name"]]
             table.append([s["name"], s["meaning"], roles.index(s["role"]), sum(1 << STYLES.index(x) for x in s["styles"]), int(s["mirror"]),
-                          codes, s["fluent"], int(any(c in self.fonts["codes"] for c in codes)), self.names[s["name"]]])
-        self.files["data/symbols.json"] = compact({"batch": self.batch, "roles": roles, "symbols": table})
+                          codes, s["fluent"], next((c for c in codes if c in self.fonts["codes"]), 0), self.names[s["name"]]])
+        self.files["data/symbols.json"] = compact({"batch": self.batch, "commit": self.commit, "roles": roles, "symbols": table})
         self.files["data/words.json"] = compact({"batch": self.batch, "words": parse((self.root / "site/words.json").read_bytes(), "words.json")})
         for style in STYLES:
             for size in (16, 20):

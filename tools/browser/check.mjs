@@ -40,6 +40,13 @@ const query = page => new URL(page.url()).searchParams;
 const pick = (page, name, value) => page.locator(`input[name=${name}][value="${value}"]`).locator('xpath=..').click();
 const settled = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 
+/* A clipboard that keeps what it gets, and refuses when it is told to. */
+const clipboard = page => page.addInitScript(() => {
+  const take = async what => { if (window.refuse) throw new DOMException('no', 'NotAllowedError'); window.board = what; };
+  window.ClipboardItem = class { constructor(data) { this.data = data; } };
+  Object.defineProperty(navigator, 'clipboard', {value: {writeText: take, write: async ([item]) => { const [[type, blob]] = Object.entries(item.data); const made = await blob; if (made.type !== type) throw new Error(made.type); await take(type); }}});
+});
+
 /* What a page works, in milliseconds of its own processor time: other work on the machine does not count.
    `waited` is what the same tasks stood still, ready to run, because other programs had the processor. */
 async function worker(page) {
@@ -265,7 +272,7 @@ const checks = {
   },
 
   async panelIsThePage(browser) {
-    const read = root => { const a = document.querySelector(root + ' .symbol').cloneNode(true); a.querySelector('h1,.h1').remove(); a.querySelectorAll('canvas').forEach(c => c.remove()); a.querySelectorAll('.px').forEach(p => p.classList.remove('drawn')); return a.innerHTML; };
+    const read = root => { const a = document.querySelector(root + ' .symbol').cloneNode(true); a.querySelector('h1,.h1').remove(); a.querySelector('.take form').remove(); /* the panel has the colours of the settings, the page its own */ a.querySelectorAll('canvas').forEach(c => c.remove()); a.querySelectorAll('.px').forEach(p => p.classList.remove('drawn')); return a.innerHTML; };
     const plain = symbols.find(s => !s.codepoint && s.styles.length === 1).name;
     for (const name of ['Save', 'ActionCenter', plain]) {
       const panel = await open(browser, `/?symbol=${name}`), page = await open(browser, `/icons/${name}/`, {ready: false});
@@ -555,7 +562,7 @@ const checks = {
   async tilesAreDrawn(browser) {
     for (const path of ['/?symbol=Save', '/icons/Save/']) {
       const page = await open(browser, path, {ready: false});
-      await page.waitForSelector('.px.drawn');
+      await page.waitForSelector('.take form');
       for (const style of ['Regular', 'Filled', 'Accent']) {
         await page.click(`.styles label:has-text("${style}")`);
         for (const tile of await page.locator('.styles label svg').all()) {
@@ -566,6 +573,140 @@ const checks = {
         }
       }
     }
+  },
+
+  /* What is said after a copy, a hand-over and each refusal: in the panel, on the page, by key and by touch. */
+  async copyAndSave(browser) {
+    for (const [path, root, how] of [['/?symbol=Save', '#panel', 'keys'], ['/icons/Save/', 'main', 'touch']]) {
+      const page = await open(browser, path, {ready: false, before: clipboard, view: how === 'touch' ? PHONE : DESKTOP, hasTouch: how === 'touch'}), at = s => `${root} .take ${s}`;
+      const press = async name => { if (how === 'touch') return page.tap(at(`[name=${name}]`)); await page.focus(at(`[name=${name}]`)); await page.keyboard.press('Enter'); };
+      const told = text => page.waitForFunction(([s, text]) => document.querySelector(s).textContent.includes(text), [at('.told'), text]);
+      await page.waitForSelector(at('.see pre'));
+      assert.equal(await page.getAttribute(at('.told'), 'role'), 'status');
+      await press('copy'); await told('Copied: SVG of Save');
+      assert.equal(await page.evaluate(() => window.board), await page.textContent(at('pre')));
+      const [file] = await Promise.all([page.waitForEvent('download'), press('save')]);
+      await told(`Handed to the browser: ${file.suggestedFilename()}`);
+      /* Text the clipboard refuses stands there, selected; the next copy works again. */
+      await page.evaluate(() => { window.refuse = true; });
+      await press('copy'); await told('did not allow copying');
+      assert.deepEqual(await page.evaluate(() => { const a = document.activeElement; return [a.className, a.value.slice(a.selectionStart, a.selectionEnd)]; }), ['refused', await page.textContent(at('pre'))]);
+      assert.deepEqual(await faults(page), []);
+      await page.evaluate(() => { window.refuse = false; });
+      await press('copy'); await told('Copied');
+      assert.equal(await page.isVisible(at('.refused')), false);
+      /* A picture. */
+      await page.selectOption(at('[name=as]'), 'png'); await page.waitForSelector(at('.see img'));
+      await press('copy'); await told('Copied: PNG of Save');
+      assert.equal(await page.evaluate(() => window.board), 'image/png');
+      await page.evaluate(() => { window.refuse = true; });
+      await press('copy'); await told('did not take the picture');
+      assert.equal(await page.evaluate(() => document.activeElement.name), 'save');
+      await page.evaluate(() => { window.refuse = false; window.real = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = done => done(null); });
+      for (const name of ['save', 'copy']) { await press(name); await told('could not be made'); }
+      assert.deepEqual(await faults(page), []);
+      await page.evaluate(() => { HTMLCanvasElement.prototype.toBlob = window.real; });
+      await page.click(at('button:has-text("Try again")')); await page.waitForSelector(at('.see img'));
+      /* A file that does not load. */
+      await page.route('**/svg/**', r => r.abort());
+      await page.selectOption(at('[name=as]'), 'raw'); await told('could not be loaded');
+      await page.unroute('**/svg/**');
+      await page.click(at('button:has-text("Try again")')); await page.waitForSelector(at('.see pre'));
+      /* An icon goes to no clipboard, and what was asked for last is offered next. */
+      await page.selectOption(at('[name=as]'), 'ico'); await page.waitForSelector(at('.see img'));
+      assert.deepEqual([await page.isVisible(at('[name=copy]')), await page.isVisible(at('[name=size]'))], [false, false]);
+      await page.reload(); await page.waitForSelector(at('.see img'));
+      assert.equal(await page.inputValue(at('[name=as]')), 'ico');
+      /* Quick changes: what stands there is what was asked for last. */
+      await page.selectOption(at('[name=as]'), 'svg');
+      for (const n of ['512', '24']) await page.selectOption(at('[name=size]'), n);
+      await page.waitForFunction(s => document.querySelector(s)?.textContent.includes('width="24"'), at('pre'));
+      assert.match(await page.textContent(at('.hint')), /one and a half times/);
+    }
+    /* The settings of the browser reach the panel; a symbol's own page has colours of its own. */
+    const page = await open(browser, '/?symbol=Back&size=32'), code = () => page.textContent('#panel pre');
+    await page.waitForSelector('#panel pre');
+    assert.match(await code(), /width="32"/);
+    await page.fill('#colour', '#ff0000'); await pick(page, 'dir', 'rtl');
+    await page.waitForFunction(() => /#ff0000/.test(document.querySelector('#panel pre').textContent) && /matrix\(-1/.test(document.querySelector('#panel pre').textContent));
+    const own = await open(browser, '/icons/Save/', {ready: false});
+    await own.check('[name=colour-on]'); await own.fill('[name=colour]', '#c42b1c');
+    await own.waitForFunction(() => /#c42b1c/.test(document.querySelector('pre').textContent));
+    assert.equal(await own.$eval('.px svg', s => getComputedStyle(s).color), 'rgb(196, 43, 28)');
+  },
+
+  /* A choice by mouse, range, touch, key and all at once, over rows that were not there and over a filter. */
+  async choosing(browser) {
+    const page = await open(browser, '/', {before: clipboard}), chosen = () => page.textContent('#picked');
+    const press = async (...keys) => { for (const k of keys) { await page.keyboard.press(k); await settled(page); } };
+    const label = () => page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? document.activeElement.id);
+    await page.click('#choose');
+    assert.equal(await page.getAttribute('#grid', 'aria-multiselectable'), 'true');
+    assert.ok(await page.isDisabled('#pick-save'));
+    await page.click('.cell[data-at="2"]'); await page.click('.cell[data-at="5"]'); await page.click('.cell[data-at="5"]');
+    assert.equal(await chosen(), '1 chosen');
+    assert.equal(page.url(), site.address + '/');                       /* nothing opened, nothing in the address */
+    await page.click('.cell[data-at="5"]'); await page.click('.cell[data-at="9"]', {modifiers: ['Shift']});
+    assert.equal(await chosen(), '6 chosen');
+    assert.deepEqual(await page.$$eval('#grid [aria-selected=true] .cell', a => a.map(c => +c.dataset.at)), [2, 5, 6, 7, 8, 9]);
+    await press('Space'); assert.equal(await chosen(), '5 chosen');
+    await press('ArrowRight', 'Enter', 'Shift+ArrowRight', 'Shift+ArrowRight'); assert.equal(await chosen(), '8 chosen');
+    /* A range whose middle was never drawn. */
+    const columns = +await page.getAttribute('#grid', 'aria-colcount'), far = columns * 60;
+    await page.click('#pick-none'); assert.equal(await chosen(), '0 chosen');
+    await page.evaluate(() => scrollTo(0, 0)); await settled(page);
+    await page.click('.cell[data-at="0"]');
+    await page.evaluate(n => scrollTo(0, n * 72), 60); await page.waitForSelector(`.cell[data-at="${far}"]`);
+    await page.click(`.cell[data-at="${far}"]`, {modifiers: ['Shift']});
+    assert.equal(await chosen(), `${far + 1} chosen`);
+    /* Over a search, a filter, and "All shown". */
+    await page.click('#pick-none'); await page.fill('#q', 'calendar'); await settled(page);
+    const calendars = (await names(page)).length;
+    await page.click('#pick-all');
+    await page.fill('#q', 'ringer'); await settled(page);
+    assert.match(await chosen(), /not shown here/);
+    await page.fill('#q', ''); await settled(page);
+    await pick(page, 'style', 'filled'); await settled(page);
+    const plain = symbols.filter(s => !s.styles.includes('filled')).length;
+    await pick(page, 'style', 'regular'); await page.click('#pick-all');
+    assert.equal(await chosen(), `${symbols.length.toLocaleString('en')} chosen`);
+    await pick(page, 'style', 'filled'); await settled(page);
+    assert.match(await page.textContent('#pick-says'), new RegExp(`^${plain.toLocaleString('en')} without a Filled drawing come in Regular`));
+    await page.click('#pick-none'); await pick(page, 'style', 'regular'); await page.fill('#q', 'calendar'); await settled(page); await page.click('#pick-all');
+    /* Drawings that do not load, and a clipboard that refuses. */
+    const told = text => page.waitForFunction(text => document.querySelector('#pick-told').textContent.includes(text), text);
+    const fresh = await open(browser, '/', {before: clipboard});
+    await fresh.click('#choose'); await fresh.click('.cell[data-at="1"]');
+    await fresh.route('**/data/regular-16*', r => r.abort()); await fresh.click('#pick-save');
+    await fresh.waitForFunction(() => /could not be loaded/.test(document.querySelector('#pick-told').textContent));
+    assert.equal(await fresh.textContent('#picked'), '1 chosen');
+    await fresh.unroute('**/data/regular-16*');
+    const [zip] = await Promise.all([fresh.waitForEvent('download'), fresh.click('#pick-save')]);
+    assert.equal(zip.suggestedFilename(), 'iodine-symbols.zip');
+    await page.selectOption('#pick-as', 'json'); await page.click('#pick-copy'); await told(`Copied: JSON of ${calendars} symbols`);
+    assert.equal(JSON.parse(await page.evaluate(() => window.board)).symbols.length, calendars);
+    await page.evaluate(() => { window.refuse = true; }); await page.click('#pick-copy'); await told('did not allow copying');
+    assert.equal(await label(), 'Text to copy');
+    assert.deepEqual(await faults(page), []);
+    /* An open symbol closes first, then the choice; the cell has the focus, and the choice is still there. */
+    await page.click('#choose'); await page.click('.cell[data-at="0"]');
+    await page.waitForSelector('#panel h2.h1'); await page.click('#choose');
+    await page.evaluate(() => scrollTo(0, 150)); await settled(page);
+    const box = await page.evaluate(() => [document.querySelector('#panel').getBoundingClientRect().bottom, document.querySelector('#pick').getBoundingClientRect().top]);
+    assert.ok(box[0] <= box[1], `the panel ends at ${box[0]}, the bar starts at ${box[1]}`);
+    await page.focus('.cell[data-at="1"]');
+    await press('Escape'); assert.deepEqual([await page.isVisible('#panel'), await page.isVisible('#pick')], [false, true]);
+    await press('Escape'); assert.equal(await page.isVisible('#pick'), false);
+    assert.ok((await names(page)).includes(await label()));
+    assert.equal(await page.locator('#grid [aria-selected]').count(), 0);
+    await page.click('#choose'); assert.equal(await chosen(), `${calendars} chosen`);
+
+    const phone = await open(browser, '/', {view: PHONE, hasTouch: true});
+    await phone.tap('#choose');
+    await phone.tap('.cell[data-at="3"]'); await phone.tap('.cell[data-at="7"]');
+    assert.equal(await phone.textContent('#picked'), '2 chosen');
+    assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#pick').getBoundingClientRect().bottom <= innerHeight + 1));
+    assert.deepEqual(await faults(phone), []);
   },
 
   async layouts(browser) {
@@ -586,6 +727,15 @@ const checks = {
       await page.click('#close');
       assert.equal(await width(), wide);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      /* The bar of a choice: at the foot, as wide as the grid's place, nothing in it covers another thing. */
+      await page.click('#choose'); await page.click('#grid .cell');
+      await page.waitForFunction(() => /chosen/.test(document.querySelector('#picked').textContent));
+      assert.deepEqual(await page.evaluate(() => {
+        const bar = document.querySelector('#pick').getBoundingClientRect(), parts = [...document.querySelectorAll('#pick :is(button,select,p)')].map(e => e.getBoundingClientRect()).filter(b => b.width && b.height);
+        const over = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        return [Math.round(bar.bottom) === innerHeight, bar.left >= 0 && bar.right <= innerWidth, document.documentElement.scrollWidth <= innerWidth,
+          parts.some((a, i) => parts.slice(i + 1).some(b => over(a, b))), parts.every(b => b.left >= bar.left && b.right <= bar.right)];
+      }), [true, true, true, false, true]);
     }
     const still = await open(browser, '/?symbol=Save', {view: PHONE, reducedMotion: 'reduce'});
     assert.equal(await still.$eval('#panel', p => getComputedStyle(p).animationName), 'none');
@@ -643,7 +793,7 @@ for (const colorScheme of ['light', 'dark']) for (const view of [DESKTOP, PHONE]
 for (const colorScheme of ['light', 'dark']) for (const view of [DESKTOP, PHONE]) checks[`axe list ${colorScheme} ${view.width}`] = async browser =>
   assert.deepEqual(await faults(await open(browser, '/icons/', {view, colorScheme, ready: false})), []);
 checks.firstPicture.alone = checks.answersQuickly.alone = true;  /* it measures time as it passes */
-for (const name of ['search', 'pixels', 'filters', 'colours', 'direction', 'keys', 'touch', 'history', 'theme', 'layouts', 'chosenInSight', 'settingsInLine', 'overtaken', 'halfTheDrawings', 'oneStop', 'flippedAlone', 'everyAddress']) checks[name].every = true;
+for (const name of ['search', 'pixels', 'filters', 'colours', 'direction', 'keys', 'touch', 'history', 'theme', 'layouts', 'chosenInSight', 'settingsInLine', 'overtaken', 'halfTheDrawings', 'oneStop', 'flippedAlone', 'everyAddress', 'copyAndSave', 'choosing']) checks[name].every = true;
 
 const file = (s, style, size) => {
   const own = `${style}/${s.name}${size === 20 ? '.20' : ''}.svg`;

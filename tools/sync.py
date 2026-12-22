@@ -199,6 +199,8 @@ def check_data(files):
                 or any(not isinstance(row.get(k), str) or not row[k].strip() for k in ("role", "meaning"))
                 or not isinstance(row.get("fluent"), list) or any(not isinstance(f, str) for f in row["fluent"])):
             raise Refused(f"index.json: {name}: a field is missing or has another shape")
+        if not (row.get("c") is None or isinstance(row["c"], str) and re.fullmatch("IM_ICON_[A-Z0-9_]{1,80}", row["c"])):
+            raise Refused(f"index.json: {name}: {str(row['c'])[:80]!r} is no name in C")
         symbols[name] = row
     first, codes = set(), {}
     for row in manifest:
