@@ -359,9 +359,10 @@ const checks = {
     /* The panel shows the last symbol asked for, and the earlier question is dropped. */
     const third = await open(browser), dropped = [];
     third.on('requestfailed', r => dropped.push(new URL(r.url()).pathname));
-    await third.route('**/icons/Save/', async r => { await sleep(600); await r.continue().catch(() => 0); });
+    let late;
+    await third.route('**/icons/Save/', async r => { await new Promise(done => { late = done; }); await r.continue().catch(() => 0); });
     await third.click('#grid .cell[aria-label=Save]'); await third.click('#grid .cell[aria-label=Folder]');
-    await chosen(third, 'Folder'); await sleep(800);
+    await chosen(third, 'Folder'); late(); await sleep(300);
     assert.equal(await third.textContent('#chosen'), 'Folder');
     assert.deepEqual(dropped, ['/icons/Save/']);
   },
