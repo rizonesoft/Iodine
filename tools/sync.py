@@ -33,12 +33,12 @@ DATA = ("manifest.json", "index.json", "legacy-aliases.json")
 STYLES = ("regular", "filled", "accent")
 RECORD, MOVED = "sync.json", "moved.json"
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9]{0,79}")
-CODEPOINT = re.compile(r"U\+[0-9A-F]{4,6}")
+CODEPOINT = re.compile(r"U\+(?!D[89A-F][0-9A-F]{2}$)(?:[0-9A-F]{4}|[1-9A-F][0-9A-F]{4}|10[0-9A-F]{4})")  # one spelling for each character
 SHA = re.compile(r"[0-9a-f]{40}")
 SVG = "{http://www.w3.org/2000/svg}"
 NUMBER = r"-?\d+(?:\.\d+)?"
 COLOUR = re.compile(r"none|currentColor|#fff|#000")
-PAINT = {"fill": COLOUR, "stroke": COLOUR, "stroke-width": re.compile(NUMBER),
+PAINT = {"fill": COLOUR, "stroke": COLOUR, "stroke-width": re.compile(r"\d+(?:\.\d+)?"),
          "stroke-linecap": re.compile("round|butt|square"), "stroke-linejoin": re.compile("round|miter|bevel")}
 IDENTITY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 # Every element and attribute a drawing may have: the website puts drawings into its pages.
@@ -50,6 +50,8 @@ DRAWING = {
     "g": {"mask": re.compile(r"url\(#[A-Za-z][A-Za-z0-9_-]*\)")},
     "path": {**PAINT, "d": re.compile(rf"M{NUMBER}[ ,]{NUMBER}(?:Z|(?:[ML]|A{NUMBER}[ ,]{NUMBER}[ ,]{NUMBER}[ ,][01][ ,][01][ ,]|C(?:{NUMBER}[ ,]){{4}}){NUMBER}[ ,]{NUMBER}|[HV]{NUMBER})*"), "data-layer": re.compile("accent")},
 }
+NEEDED = {"mask": "id", "g": "mask", "path": "d"}
+LIMIT = {"drawing": 1 << 16, "data": 1 << 25}
 
 
 class Refused(Exception):
@@ -94,8 +96,12 @@ def github(path):
 
 def choose(recorded, ask=github):
     """The newest commit of main with green checks, or None when nothing newer than `recorded` has them."""
-    def runs(workflow):
-        return ask(f"actions/workflows/{workflow}/runs?branch=main&event=push&per_page=100")["workflow_runs"]  # newest first
+    def runs(workflow):  # the newest first, a page at a time and only as far as asked
+        for page in range(1, 11):
+            found = ask(f"actions/workflows/{workflow}/runs?branch=main&event=push&per_page=100&page={page}")["workflow_runs"]
+            yield from ((r["head_sha"], r["conclusion"]) for r in found)
+            if len(found) < 100:
+                return
 
     def drawings(commit):
         if commit not in trees:
@@ -106,27 +112,35 @@ def choose(recorded, ask=github):
         if builds.get(commit) != "success":
             return False
         tree = drawings(commit)
-        # Icons runs only when the drawings or their check change, so its verdict on this very tree counts.
-        verdict = next((r["conclusion"] for r in icons if drawings(r["head_sha"]) == tree), None) if tree else None
-        return verdict == "success"
+        # Icons runs only when the drawings or their check change, so its newest verdict on this very tree counts.
+        return tree is not None and next((verdict for sha, verdict in runs("icons.yml") if drawings(sha) == tree), None) == "success"
 
     trees, builds = {}, {}
     try:
-        for one in runs("build.yml"):
-            builds.setdefault(one["head_sha"], one["conclusion"])
-        icons = runs("icons.yml")
+        for commit, verdict in runs("build.yml"):
+            if commit == recorded:
+                break  # what is older is not asked for
+            builds.setdefault(commit, verdict)
         for page in range(1, 11):
             commits = [c["sha"] for c in ask(f"commits?sha=main&per_page=100&page={page}")]
             for commit in commits:
                 if commit == recorded:
                     return None
                 if green(commit):
-                    return commit
+                    return commit if recorded is None or later(commit, recorded, ask) else None
             if len(commits) < 100:
-                return None
-    except (KeyError, TypeError, AttributeError) as error:
+                break
+    except (KeyError, TypeError, AttributeError, ValueError) as error:
         raise Refused(f"GitHub answered in a way this script does not know: {error!r}") from None
     return None
+
+
+def later(commit, recorded, ask):
+    """Whether a commit comes after the recorded one; an old answer of GitHub may offer one from before it."""
+    status = ask(f"compare/{recorded}...{commit}")["status"]
+    if status == "diverged":
+        raise Refused(f"the SDK's main no longer holds the recorded commit {recorded}")
+    return status == "ahead"
 
 
 # What the SDK drew at a commit
@@ -134,7 +148,7 @@ def choose(recorded, ask=github):
 def check_drawing(data, size, path):
     def wrong(what):
         return Refused(f"{path}: {what}")
-    if len(data) > 65536 or b"<!" in data or b"<?" in data:
+    if b"<!" in data or b"<?" in data:
         raise wrong("not a plain drawing")
     try:
         tree = ET.fromstring(data.decode("utf-8"))
@@ -149,6 +163,8 @@ def check_drawing(data, size, path):
         for key, value in element.attrib.items():
             if key not in known or not known[key].fullmatch(value):
                 raise wrong(f'<{kind} {key}="{value[:40]}"> is not part of a drawing')
+        if kind in NEEDED and NEEDED[kind] not in element.attrib:
+            raise wrong(f"damaged: <{kind}> without {NEEDED[kind]}")
         ids += [element.attrib["id"]] if "id" in element.attrib else []
         used += [element.attrib["mask"][5:-1]] if "mask" in element.attrib else []
         paths += kind == "path"
@@ -175,7 +191,7 @@ def check_data(files):
         if name.lower() in lower:
             raise Refused(f"index.json: {name} and {lower[name.lower()]} differ in case alone or stand twice")
         lower[name.lower()] = name
-        styles, sizes, code = row.get("styles"), row.get("sizes"), row.get("codepoint")
+        styles, sizes, code = row.get("styles"), row.get("sizes"), row.get("codepoint", "missing")
         whole_sizes = isinstance(sizes, list) and all(type(s) is int and 8 <= s <= 256 for s in sizes) and len(set(sizes)) == len(sizes)
         if (not isinstance(styles, list) or "regular" not in styles or [s for s in STYLES if s in styles] != styles
                 or not whole_sizes or not {16, 20} <= set(sizes)
@@ -190,7 +206,7 @@ def check_data(files):
         if not isinstance(name, str) or name not in symbols or name in first:
             raise Refused(f"manifest.json: {str(name)[:80]} is not in index.json or stands twice")
         for key in ("codepoint", "meaning", "styles", "mirror"):
-            if row.get(key) != symbols[name][key]:
+            if row.get(key) != symbols[name][key] or type(row.get(key)) is not type(symbols[name][key]):
                 raise Refused(f"{name}: manifest.json and index.json give another {key}")
         first.add(name)
     for name, row in symbols.items():
@@ -213,31 +229,37 @@ def fetch(url, commit, place):
 def drawn(place, commit):
     """{path: bytes} of what the SDK published at a commit, checked against its own index."""
     entries = {}
-    for line in run("git", "ls-tree", "-r", "-z", commit, "icons/", cwd=place).split(b"\0")[:-1]:
+    for line in run("git", "ls-tree", "-r", "-l", "-z", commit, "icons/", cwd=place).split(b"\0")[:-1]:
         meta, path = line.split(b"\t", 1)
         path = path.decode("utf-8", "backslashreplace").removeprefix("icons/")
         if path in DATA or path.removeprefix("more/").split("/")[0] in STYLES:
             entries[path] = meta.decode().split()
-    for path, (mode, _, _) in entries.items():
+    for path, (mode, _, _, size) in entries.items():
         if mode != "100644":
             raise Refused(f"{path}: a link or a program, not a plain file")
+        if int(size) > LIMIT["data" if path in DATA else "drawing"]:
+            raise Refused(f"{path}: {size} bytes, too large to be what it says")
     for name in DATA:
         if name not in entries:
             raise Refused(f"{name}: missing in the SDK")
-    files, paths = {}, list(entries)
-    data = run("git", "cat-file", "--batch", cwd=place, data="".join(entries[p][2] + "\n" for p in paths).encode())
-    at = 0
-    for path in paths:
-        end = data.index(b"\n", at)
-        size = int(data[at:end].split()[2])
-        files[path] = data[end + 1:end + 1 + size]
-        at = end + size + 2
+
+    def read(paths):
+        data = run("git", "cat-file", "--batch", cwd=place, data="".join(entries[p][2] + "\n" for p in paths).encode())
+        files, at = {}, 0
+        for path in paths:
+            end = data.index(b"\n", at)
+            size = int(data[at:end].split()[2])
+            files[path] = data[end + 1:end + 1 + size]
+            at = end + size + 2
+        return files
+    files = read(DATA)
     sizes = check_data(files)
-    there = set(files) - set(DATA)
+    there = set(entries) - set(DATA)
     missing, extra = sorted(set(sizes) - there), sorted(there - set(sizes))
     if missing or extra:
         raise Refused("the SDK's drawings are not those of its index.json: "
                       + "; ".join([f"{p}: missing" for p in missing[:20]] + [f"{p}: extra" for p in extra[:20]]))
+    files.update(read(list(sizes)))
     for path, size in sizes.items():
         check_drawing(files[path], size, path)
     return files
@@ -245,20 +267,35 @@ def drawn(place, commit):
 
 # Names for good
 
-def successor(name, old, new, before, after):
-    """Where a name that is gone leads: the same code point, else the same drawing, else a shared Fluent name."""
-    def pictures(symbol, files):
-        first = file_of(symbol, "regular", 16, True) in files
-        return [strip(files.get(file_of(symbol, "regular", size, first), b""), symbol) for size in (16, 20)]
-    row, mine = old[name], pictures(name, before)
-    for same in (lambda n: row["codepoint"] and new[n]["codepoint"] == row["codepoint"],
-                 lambda n: all(mine) and pictures(n, after) == mine,
-                 lambda n: set(row["fluent"]) & set(new[n]["fluent"])):
-        found = [n for n in new if same(n)]
-        found = [n for n in found if n not in old] or found
-        if found:
-            return found[0] if len(found) == 1 else None
-    return None
+def signs(rows, files):
+    """What a symbol can be known by after a new name, the strongest first, each with the symbols that have it."""
+    known = [{}, {}, {}]
+    for name, row in rows.items():
+        first = file_of(name, "regular", 16, True) in files
+        picture = tuple(strip(files[file_of(name, "regular", size, first)], name) for size in (16, 20))
+        for kind, having in zip(known, ([row["codepoint"]] if row["codepoint"] else [], [picture], row["fluent"])):
+            for sign in having:
+                kind.setdefault(sign, []).append(name)
+    return known
+
+
+def successors(before, after):
+    """Where each name that is gone leads: the same code point, else the same drawing, else a shared Fluent name."""
+    old, new = rows(before), rows(after)
+    gone = {name: None for name in old if name not in new}
+    if not gone:
+        return gone
+    mine, theirs = signs({name: old[name] for name in gone}, before), signs(new, after)
+    for had, has in reversed(list(zip(mine, theirs))):  # a stronger sign is written over a weaker one
+        fits = {}
+        for sign, names in had.items():
+            for name in names:
+                fits.setdefault(name, set()).update(has.get(sign, []))
+        for name, found in fits.items():
+            if found:
+                fresh = [n for n in found if n not in old] or list(found)
+                gone[name] = fresh[0] if len(fresh) == 1 else None
+    return gone
 
 
 def strip(drawing, name):
@@ -272,8 +309,7 @@ def rows(files):
 
 def follow(moved, before, after):
     """moved.json after the step from one copy to the next."""
-    old, new = rows(before), rows(after)
-    gone = {name: successor(name, old, new, before, after) for name in old if name not in new}
+    new, gone = rows(after), successors(before, after)
     moved = {name: gone.get(to, to) for name, to in {**moved, **gone}.items() if name not in new}
     return dict(sorted(moved.items()))
 
@@ -301,7 +337,7 @@ def remembered(root):
     """The newest whole record: of the folder, else of the history of this repository."""
     folder = root / "symbols"
     with contextlib.suppress(OSError):
-        if not folder.is_symlink() and not any((folder / n).is_symlink() for n in (RECORD, MOVED)):
+        if all(stat.S_ISREG((folder / n).lstat().st_mode) for n in (RECORD, MOVED)) and not folder.is_symlink():
             if found := whole((folder / RECORD).read_bytes(), (folder / MOVED).read_bytes()):
                 return found
     commits = run("git", "log", "--format=%H", "HEAD", "--", f"symbols/{RECORD}", f"symbols/{MOVED}", cwd=root).decode().split()
@@ -338,21 +374,6 @@ def differences(folder, digests):
     return sorted(found + [f"{path}: missing" for path in digests if path not in seen])
 
 
-def kept(root, state):
-    """What this checkout still holds of the recorded copy, for a commit the SDK no longer has."""
-    files = {}
-    for path, wanted in state["files"].items():
-        with contextlib.suppress(OSError):
-            data = (root / "symbols" / path).read_bytes()
-            if digest(data) == wanted:
-                files[path] = data
-    if "index.json" not in files:
-        files["index.json"] = run("git", "show", "HEAD:symbols/index.json", cwd=root)
-        if digest(files["index.json"]) != state["files"]["index.json"]:
-            raise Refused(f"neither the SDK nor this repository holds the index.json of {state['commit']}")
-    return files
-
-
 def discard(path):
     if path.is_symlink() or path.is_file():
         path.unlink()
@@ -372,7 +393,7 @@ def put(root, files):
     try:
         replace(root, files)
     except OSError as error:
-        raise Refused(f"symbols/ could not be written, the old copy stands: {error}") from None
+        raise Refused(f"symbols/ could not be written, and is still one whole copy, the old or the new: {error}") from None
 
 
 def replace(root, files):
@@ -424,23 +445,14 @@ def sync(root, url=f"https://github.com/{SDK}.git", ask=github, say=print):
             after = drawn(place, news)
         before, drift = None, []
         if recorded:
-            try:
-                fetch(url, recorded, place)
-                before = drawn(place, recorded)
-            except Refused as error:
-                if not news:
-                    raise
-                say(f"the recorded commit {recorded} cannot be read any more ({error}); its digests stand in")
-            if before is not None:
-                before[MOVED] = canonical(moved)
-                before[RECORD] = record(recorded, before)
-            digests = {p: digest(d) for p, d in before.items()} if before else {**state["files"], RECORD: digest(canonical(state))}
-            drift = differences(root / "symbols", digests)
+            fetch(url, recorded, place)
+            before = drawn(place, recorded)
+            before[MOVED] = canonical(moved)
+            before[RECORD] = record(recorded, before)
+            drift = differences(root / "symbols", {p: digest(d) for p, d in before.items()})
             for line in drift:
                 say(f"drift: {line}")
         if news:
-            if before is None and recorded:
-                before = kept(root, state)
             after[MOVED] = canonical(follow(moved, before, after) if before else {})
             after[RECORD] = record(news, after)
     if not (news or drift):
@@ -514,9 +526,10 @@ def main():
             if args.push:
                 commit = push(ROOT)
                 print(f"pushed {commit}" if commit else "nothing to push")
-                if commit and "GITHUB_OUTPUT" in os.environ:
+                if "GITHUB_OUTPUT" in os.environ:
+                    head = run("git", "rev-parse", "refs/remotes/origin/main", cwd=ROOT).decode().strip()
                     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-                        out.write(f"commit={commit}\n")
+                        out.write(f"commit={commit or head}\npushed={'yes' if commit else ''}\n")
             else:
                 sync(ROOT)
     except (Refused, OSError) as error:

@@ -46,11 +46,12 @@ class Case(unittest.TestCase):
         return json.loads((self.home / "symbols/moved.json").read_text())
 
     def refused(self, text, home=None):
-        before = self.files() if (self.home / "symbols").exists() else None
+        top = (home or self.home) / "symbols"
+        before = self.files(home) if top.exists() else None
         with self.assertRaises(sync.Refused) as caught:
             self.sync(home)
         self.assertIn(text, str(caught.exception))
-        self.assertEqual(before, self.files() if (self.home / "symbols").exists() else None)
+        self.assertEqual(before, self.files(home) if top.exists() else None)
 
 
 class Choice(Case):
@@ -92,6 +93,25 @@ class Choice(Case):
         for _ in range(101):
             git(self.sdk.place, "commit", "-q", "--allow-empty", "-m", "no run")
         self.assertEqual(good, sync.choose(None, self.sdk.ask))
+
+    def test_found_past_the_first_page_of_runs(self):
+        good = self.sdk.commit()
+        head = self.sdk.commit(build="failure")
+        self.sdk.runs["build.yml"][:0] = [{"head_sha": head, "conclusion": "failure"}] * 101
+        self.sdk.runs["icons.yml"][:0] = [{"head_sha": head, "conclusion": "success"}] * 101
+        self.sdk.seeds["Add"] = 7
+        self.sdk.commit(build="failure")
+        self.assertEqual(good, sync.choose(None, self.sdk.ask))
+
+    def test_a_rewritten_history_is_refused(self):
+        self.sdk.commit()
+        git(self.sdk.place, "branch", "fork")
+        self.sdk.commit()
+        self.sync()
+        git(self.sdk.place, "reset", "-q", "--hard", "fork")
+        self.sdk.seeds["Add"] = 9
+        self.sdk.commit()
+        self.refused("no longer holds the recorded commit")
 
     def test_no_answer_is_refused(self):
         self.sdk.commit()
@@ -135,6 +155,7 @@ class Input(Case):
         self.bad("regular/Stray.svg: extra", lambda i: (i / "regular/Stray.svg").write_text(picture(16, 1)))
         self.bad("more/accent/x/Y.svg: extra", lambda i: ((i / "more/accent/x").mkdir(parents=True), (i / "more/accent/x/Y.svg").write_text("")))
         self.bad("regular/Add.svg: a link", lambda i: ((i / "regular/Add.svg").unlink(), (i / "regular/Add.svg").symlink_to("Save.svg")))
+        self.bad("regular/Add.svg: 70000 bytes", lambda i: (i / "regular/Add.svg").write_text("x" * 70000))
         self.bad("legacy-aliases.json: missing", lambda i: (i / "legacy-aliases.json").unlink())
         self.bad("index.json: not readable", lambda i: (i / "index.json").write_text("[{"))
         self.bad("manifest.json: not readable: a key stands twice", lambda i: (i / "manifest.json").write_text('[{"name":"Add","name":"Save"}]'))
@@ -154,6 +175,8 @@ class Input(Case):
             'd="M1 1Q': picture(16, 1).replace("M1.5 1L8 1", "M1 1Q2 2 3 3"),
             'd="M1 1L2': picture(16, 1).replace("M1.5 1L8 1A0.5 0.5 0 0 1 9 9Z", "M1 1L2"),
             "not drawn for 16": picture(20, 1),
+            "<path> without d": picture(16, 1, "<path/>"),
+            'stroke-width="-1"': whole.replace('"1.0"', '"-1"'),
             "no path": whole[:whole.index("<path")] + "</svg>",
             "a mask that is not there": picture(16, 1, '<g mask="url(#gone)"><path d="M1 1"/></g>'),
         }.items():
@@ -177,7 +200,10 @@ class Input(Case):
         for text, change in (("no plain name", row(name="../Add")), ("no plain name", row(name=7)), ("differ in case", row(name="save")),
                              ("Add: a field", row(styles=["filled"])), ("Add: a field", row(styles=["accent", "regular"])), ("Add: a field", row(styles=None)),
                              ("Add: a field", row(sizes=[16])), ("Add: a field", row(sizes=[16, "20"])), ("Add: a field", row(sizes=[16, 20, 20])),
-                             ("Add: a field", row(codepoint="E710")), ("Add: a field", row(mirror=0)), ("Add: a field", row(meaning=" ")),
+                             ("Add: a field", row(codepoint="E710")), ("Add: a field", row(codepoint="U+110000")),
+                             ("Add: a field", row(codepoint="U+0E710")), ("Add: a field", row(codepoint="U+D800")),
+                             ("Add: a field", lambda i: (i / "index.json").write_text(json.dumps([{k: v for k, v in r.items() if k != "codepoint"} for r in self.sdk.rows]))),
+                             ("another mirror", lambda i: (i / "manifest.json").write_text((i / "manifest.json").read_text().replace("false", "0"))), ("Add: a field", row(mirror=0)), ("Add: a field", row(meaning=" ")),
                              ("Add: a field", row(fluent="Add")), ("another meaning", row(meaning="something else")),
                              ("another codepoint", row(codepoint=None)),
                              ("another shape", lambda i: (i / "index.json").write_text("{}")),
@@ -268,22 +294,10 @@ class Drift(Case):
         self.keep(lost)
         self.refused("holds no whole one", lost)
 
-    def test_a_commit_the_sdk_no_longer_has(self):
-        self.sdk.rows[2]["name"] = "PlusCircle"
-        self.sdk.seeds["PlusCircle"] = 3
-        self.sdk.commit()
-        real = sync.fetch
-
-        def fetch(url, commit, place):
-            if commit == self.old:
-                raise sync.Refused("not our ref")
-            real(url, commit, place)
-        self.old = self.state()["commit"]
-        (self.top / "index.json").write_text("edited")
-        with mock.patch.object(sync, "fetch", fetch):
-            self.sync()
-        self.assertIn("drift: index.json: changed", self.log)
-        self.assertEqual({"AddCircle": "PlusCircle"}, self.moved())
+    def test_a_pipe_in_place_of_the_record_does_not_hang(self):
+        (self.top / "sync.json").unlink()
+        os.mkfifo(self.top / "sync.json")
+        self.repaired("sync.json: a link or a folder, not a plain file")
 
 
 class Names(Case):
@@ -311,6 +325,13 @@ class Names(Case):
         names = self.step([symbol("Uno"), symbol("Twin"), symbol("PairA"), symbol("PairB"), symbol("V", fluent=["W"]), symbol("X", fluent=["W"])],
                           Uno=1, PairA=2, PairB=2, V=4, X=5)
         self.assertEqual({"One": "Uno", "Pair": None, "Word": None}, names)
+
+    def test_many_renames_at_once_are_quick(self):
+        self.step([symbol(f"Old{n}") for n in range(300)], **{f"Old{n}": n + 1 for n in range(300)})
+        start = time.process_time()
+        names = self.step([symbol(f"New{n}") for n in range(300)], **{f"New{n}": n + 1 for n in range(300)})
+        self.assertEqual({f"Old{n}": f"New{n}" for n in range(300)}, names)
+        self.assertLess(time.process_time() - start, 5)
 
     def test_a_code_point_goes_before_a_drawing(self):
         self.step([symbol("Old", "U+E001"), symbol("Other", "U+E002")], Old=1, Other=2)
@@ -466,12 +487,15 @@ class Push(Case):
         self.assertEqual((start + 1, self.newer), (self.count(), self.recorded()))
 
     def test_an_older_batch_never_takes_a_newer_one_back(self):
-        older = {name: list(runs) for name, runs in self.sdk.runs.items()}
+        older, last = {name: list(runs) for name, runs in self.sdk.runs.items()}, self.newer
         self.sdk.seeds["Add"] = 10
         newest = self.sdk.commit()
 
-        def stale(path):  # GitHub answered this runner before the newest build was green
-            return {"workflow_runs": older[path.split("/")[2]]} if "/runs?" in path else self.sdk.ask(path)
+        def stale(path):  # GitHub answers this runner with what it knew before the newest batch
+            if "/runs?" in path:
+                return {"workflow_runs": older[path.split("/")[2]]}
+            found = self.sdk.ask(path)
+            return found[[c["sha"] for c in found].index(last):] if path.startswith("commits?") else found
         self.assertIsNone(self.between(lambda: self.push(self.b), stale))
         self.assertEqual(newest, self.recorded())
 

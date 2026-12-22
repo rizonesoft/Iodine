@@ -81,9 +81,14 @@ class Sdk:
     def ask(self, path):
         self.asked.append(path)
         if "/runs?" in path:
-            return {"workflow_runs": self.runs[path.split("/")[2]]}
+            page = int(path.rsplit("=", 1)[1])
+            return {"workflow_runs": self.runs[path.split("/")[2]][100 * (page - 1):100 * page]}
         if path.startswith("git/trees/"):
             line = git(self.place, "ls-tree", path.split("/")[-1], "icons")
             return {"tree": [{"path": "icons", "sha": line.split()[2]}] if line else []}
+        if path.startswith("compare/"):
+            old, new = path.removeprefix("compare/").split("...")
+            base = git(self.place, "merge-base", old, new)
+            return {"status": "identical" if old == new else "ahead" if base == old else "behind" if base == new else "diverged"}
         page = int(path.rsplit("=", 1)[1])
         return [{"sha": s} for s in git(self.place, "log", "--format=%H").split()[100 * (page - 1):100 * page]]

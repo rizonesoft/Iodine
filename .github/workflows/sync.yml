@@ -11,21 +11,18 @@ on:
 
 permissions:
   contents: write
-  actions: write   # to start the tests: a push made with this token starts nothing by itself
 
 concurrency:
   group: sync
   cancel-in-progress: false
-
-env:
-  GH_TOKEN: ${{ github.token }}
-  GH_REPO: ${{ github.repository }}
 
 jobs:
   sync:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      commit: ${{ steps.sync.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,7 +31,17 @@ jobs:
         with:
           python-version: "3.13"
       - id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 tools/sync.py --push
-      - name: Test what was pushed
-        if: steps.sync.outputs.commit != ''
-        run: gh workflow run tests.yml --ref main
+
+  # A push made with GitHub's own token starts nothing, so the tests are part of
+  # this run. They run every hour, also without a new batch: a run that was cut
+  # off after its push leaves nothing untested for longer than that.
+  tests:
+    needs: sync
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+    with:
+      commit: ${{ needs.sync.outputs.commit }}

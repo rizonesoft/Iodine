@@ -3,7 +3,12 @@ name: Tests
 on:
   push:
   pull_request:
-  workflow_dispatch:   # sync.yml starts it for the commit it pushed
+  workflow_dispatch:
+  workflow_call:   # sync.yml, for the commit it pushed
+    inputs:
+      commit:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -16,6 +21,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ref: ${{ inputs.commit }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
