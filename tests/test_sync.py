@@ -160,6 +160,17 @@ class Input(Case):
         self.bad("index.json: not readable", lambda i: (i / "index.json").write_text("[{"))
         self.bad("manifest.json: not readable: a key stands twice", lambda i: (i / "manifest.json").write_text('[{"name":"Add","name":"Save"}]'))
 
+    def test_a_large_file_beside_the_icons_stays_where_it_is(self):
+        self.sdk.commit()
+        git(self.sdk.place, "config", "uploadpack.allowFilter", "true")
+        (self.sdk.place / "film.bin").write_bytes(os.urandom(5000))
+        news = self.sdk.commit()
+        with mock.patch.dict(sync.LIMIT, data=4000):
+            sync.fetch(f"file://{self.sdk.place}", news, self.temp / "copy.git")
+        kept = git(self.temp / "copy.git", "cat-file", "--batch-all-objects", "--batch-check=%(objectsize)").split()
+        self.assertTrue(kept)
+        self.assertLess(max(map(int, kept)), 5000)
+
     def test_drawings_that_are_refused(self):
         self.sdk.commit()
         self.sync()

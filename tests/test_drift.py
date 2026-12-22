@@ -3,10 +3,12 @@ import base64
 import contextlib
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import threading
 import time
 import unittest
@@ -224,6 +226,23 @@ class Workflows(unittest.TestCase):
         self.assertIn("needs.tests.result == 'success'", text["drift"].split("\n  site:\n")[1])
         self.assertEqual(3, text["pages"].count("ref: ${{ inputs.commit || 'main' }}"))
         self.assertIn("--memory build/drift.json", text["drift"])
+
+    def test_a_website_that_cannot_be_built_does_not_keep_the_repair_from_running(self):
+        steps = re.split(r"\n      - ", (ROOT / ".github/workflows/drift.yml").read_text())
+        for name in ("name: Build", "name: Every symbol"):
+            self.assertIn("continue-on-error: true", next(s for s in steps if s.startswith(name)))
+        self.assertNotIn("continue-on-error", next(s for s in steps if "tools/drift.py --repair" in s))
+
+    def test_a_publication_without_the_list_of_the_one_before_stops(self):
+        step = (ROOT / ".github/workflows/pages.yml").read_text().split("- name: What the website holds now")[1].split("- uses:")[0]
+        script = textwrap.dedent(step.split("run: |\n")[1])
+        with tempfile.TemporaryDirectory() as place:
+            tool = Path(place) / "curl"
+            tool.write_text('#!/bin/sh\necho x > earlier.json; printf "$ANSWER"\n')
+            tool.chmod(0o755)
+            for status, code, left in (("200", 0, "x\n"), ("404", 0, "[]\n"), ("503", 1, "x\n"), ("429", 1, "x\n"), ("000", 1, "x\n")):
+                done = subprocess.run(["bash", "-e", "-c", script], cwd=place, env={**os.environ, "PATH": f"{place}:{os.environ['PATH']}", "ANSWER": status}, capture_output=True)
+                self.assertEqual((code, left), (done.returncode, (Path(place) / "earlier.json").read_text()), status)
 
 
 class Repair(Whole):
@@ -559,6 +578,16 @@ class Website(Small):
         self.assertEqual([("Save", "character")], [(f["symbol"], f["form"]) for f in run()])
         page.write_text(page.read_text().replace('data-c="IM_ICON_SAVE"', 'data-c="IM_ICON_ADD"').replace("F8FF", "E74E"))
         self.assertEqual([("Save", "c")], [(f["symbol"], f["form"]) for f in run()])
+
+    def test_a_picture_with_more_in_it_than_the_drawing_is_found(self):
+        """In a browser: a ground nobody asked for lies only where the drawing has nothing."""
+        code, old = (self.out / "export.js").read_text(), "if (look.back) {"
+        self.assertEqual(1, code.count(old))
+        run = lambda: [json.loads(line) for line in subprocess.run(["node", ROOT / "tools/browser/every.mjs", self.out, self.root / "symbols", "Save"], capture_output=True, text=True, timeout=60).stdout.splitlines()]
+        self.assertEqual(["looked"], [*run()[-1]])
+        self.assertEqual(1, len(run()))
+        (self.out / "export.js").write_text(code.replace(old, "on.fillStyle = '#fff'; on.fillRect(0, 0, 2, 2);\n  " + old))
+        self.assertEqual({("Save", "png"), ("Save", "ico")}, {(f["symbol"], f["form"]) for f in run()[:-1]})
 
     def test_the_live_copy_is_told_by_the_name_of_the_symbol_and_silence_apart(self):
         copy = self.root / "live"
