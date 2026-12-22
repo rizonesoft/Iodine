@@ -62,8 +62,12 @@ async function faults(page) {
   /* The shapes inside a drawing are no content, as long as each drawing is hidden: that is seen first, and then axe is spared thousands of them. */
   const open = await page.$$eval('svg:not([aria-hidden=true])', all => all.length);
   if (open) return [`${open} drawings are not hidden`];
-  await page.$$eval('svg', all => all.forEach(s => s.replaceChildren()));
-  return page.evaluate(async () => (await window.axe.run(document, {resultTypes: ['violations']})).violations.map(v => `${v.id}: ${v.nodes.slice(0, 3).map(n => n.target).join(' | ')}`));
+  return page.evaluate(async () => {
+    const all = [...document.querySelectorAll('svg')].map(s => [s, [...s.childNodes]]);
+    all.forEach(([s]) => s.replaceChildren());
+    try { return (await window.axe.run(document, {resultTypes: ['violations']})).violations.map(v => `${v.id}: ${v.nodes.slice(0, 3).map(n => n.target).join(' | ')}`); }
+    finally { all.forEach(([s, inside]) => s.replaceChildren(...inside)); }
+  });
 }
 
 const checks = {
@@ -138,9 +142,9 @@ const checks = {
     }
   },
 
-  /* From the key to the grid that answers it: five times each, and the middle one counts. */
+  /* From the key to the grid that answers it: five times each, and each time counts. */
   async answersQuickly(browser) {
-    const page = await open(browser), work = await worker(page), middle = all => all.toSorted((a, b) => a - b)[all.length >> 1], say = all => all.map(Math.round);
+    const page = await open(browser), work = await worker(page), say = all => all.map(Math.round);
     await page.evaluate(() => {
       let from;
       addEventListener('keydown', e => { from = e.timeStamp; window.took = null; }, true);
@@ -148,14 +152,14 @@ const checks = {
         .observe(document.querySelector('#count'), {childList: true, characterData: true, subtree: true});
     });
     for (const [text] of searches) {
-      const times = [], waits = [], works = [];
+      const times = [], waits = [];
       for (let n = 0; n < 5; n++) {
         await page.fill('#q', text.slice(0, -1)); await settled(page); await page.locator('#q').press('End');
-        works.push(await work(async () => { await page.keyboard.type(text.at(-1)); await page.waitForFunction(() => window.took); }));
+        await work(async () => { await page.keyboard.type(text.at(-1)); await page.waitForFunction(() => window.took); });
         times.push(await page.evaluate(() => window.took)); waits.push(work.waited);
       }
-      assert.ok(Math.max(...works) <= 50, `${text}: ${say(works)} ms of work`);
-      assert.ok(middle(times.map((t, i) => t - waits[i])) <= 50, `${text}: ${say(times)} ms, of which it waited ${say(waits)} for the processor`);
+      if (process.env.CHECK_TIMES) console.log(text, say(times), say(waits));
+      assert.ok(times.every((t, i) => t - waits[i] <= 50), `${text}: ${say(times)} ms, of which it waited ${say(waits)} for the processor`);
     }
   },
 
@@ -611,7 +615,7 @@ const checks = {
       await page.route('**/svg/**', r => r.abort());
       await page.selectOption(at('[name=as]'), 'raw'); await told('could not be loaded');
       await page.unroute('**/svg/**');
-      await page.click(at('button:has-text("Try again")')); await page.waitForSelector(at('.see pre'));
+      await page.click(at('button:has-text("Try again")')); await page.waitForSelector(at('.see pre')).catch(async () => assert.fail(await page.textContent(at(''))));
       /* An icon goes to no clipboard, and what was asked for last is offered next. */
       await page.selectOption(at('[name=as]'), 'ico'); await page.waitForSelector(at('.see img'));
       assert.deepEqual([await page.isVisible(at('[name=copy]')), await page.isVisible(at('[name=size]'))], [false, false]);
@@ -622,6 +626,30 @@ const checks = {
       for (const n of ['512', '24']) await page.selectOption(at('[name=size]'), n);
       await page.waitForFunction(s => document.querySelector(s)?.textContent.includes('width="24"'), at('pre'));
       assert.match(await page.textContent(at('.hint')), /one and a half times/);
+    }
+    /* The other kind chosen while a file is on its way is not the one that was copied. */
+    const late = await open(browser, '/?symbol=Save', {before: clipboard}); let go;
+    await late.waitForSelector('#panel .see pre'); await late.selectOption('#panel [name=as]', 'raw'); await late.waitForFunction(() => /xmlns/.test(document.querySelector('#panel pre').textContent));
+    await late.route('**/svg/**', async r => { await new Promise(done => { go = done; }); await r.continue(); });
+    await late.click('#panel [name=copy]'); while (!go) await sleep(20);
+    await late.selectOption('#panel [name=as]', 'react'); go();
+    await late.waitForFunction(() => /Copied/.test(document.querySelector('#panel .told').textContent));
+    assert.equal(await late.textContent('#panel .told'), 'Copied: SVG as drawn of Save');
+    /* A file that is no longer the drawing on the page is not given for it. */
+    await late.unroute('**/svg/**');
+    await late.route('**/svg/**', async r => { const reply = await r.fetch(); await r.fulfill({response: reply, body: (await reply.text()).replace('1.5', '2.5')}); });
+    await late.selectOption('#panel [name=as]', 'raw');
+    await late.waitForFunction(() => /new drawing/.test(document.querySelector('#panel .told').textContent));
+    assert.equal(await late.locator('#panel .see pre').count(), 0);
+    /* A symbol without the style of the settings is shown and given in Regular. */
+    const plain = symbols.find(s => s.styles.length === 1).name;
+    for (const how of ['address', 'setting']) {
+      const p = await open(browser, how === 'address' ? `/?symbol=${plain}&style=filled` : `/?symbol=${plain}`);
+      await p.waitForSelector('#panel .see pre');
+      if (how === 'setting') { await pick(p, 'style', 'filled'); await settled(p); }
+      assert.equal(await p.locator('#panel .styles :checked').count(), 1);
+      const [file] = await Promise.all([p.waitForEvent('download'), p.click('#panel [name=save]')]);
+      assert.equal(file.suggestedFilename(), `${plain}-40.svg`);
     }
     /* The settings of the browser reach the panel; a symbol's own page has colours of its own. */
     const page = await open(browser, '/?symbol=Back&size=32'), code = () => page.textContent('#panel pre');
@@ -688,6 +716,25 @@ const checks = {
     await page.evaluate(() => { window.refuse = true; }); await page.click('#pick-copy'); await told('did not allow copying');
     assert.equal(await label(), 'Text to copy');
     assert.deepEqual(await faults(page), []);
+    /* What is changed while the drawings load changes nothing in what was asked for. */
+    const slow = await open(browser, '/?style=filled'); let go;
+    await slow.click('#choose'); await slow.click('.cell[data-at="0"]'); await slow.selectOption('#pick-as', 'sprite');
+    await slow.route('**/data/filled-16*', async r => { await new Promise(done => { go = done; }); await r.continue(); });
+    const file = slow.waitForEvent('download'); await slow.click('#pick-save');
+    while (!go) await sleep(20);
+    await pick(slow, 'style', 'accent'); await pick(slow, 'dir', 'rtl'); await slow.fill('#colour', '#ff0000'); await slow.click('#pick-none'); go();
+    const sprite = readFileSync(await (await file).path(), 'utf8');
+    assert.ok(/<symbol /.test(sprite) && !/#ff0000|matrix\(-1|data-layer/i.test(sprite), sprite.slice(0, 400));
+    /* By key down the rows: the cell that has the focus is never behind the bar. */
+    for (const view of [DESKTOP, PHONE]) {
+      const p = await open(browser, '/', {view});
+      await p.click('#choose'); await p.focus('.cell[data-at="0"]');
+      for (let n = 0; n < 16; n++) {
+        await p.keyboard.press('ArrowDown'); await settled(p);
+        const [cell, bar] = await p.evaluate(() => [document.activeElement.getBoundingClientRect().bottom, document.querySelector('#pick').getBoundingClientRect().top]);
+        assert.ok(cell <= bar, `row ${n + 1}: the cell ends at ${cell}, the bar starts at ${bar}`);
+      }
+    }
     /* An open symbol closes first, then the choice; the cell has the focus, and the choice is still there. */
     await page.click('#choose'); await page.click('.cell[data-at="0"]');
     await page.waitForSelector('#panel h2.h1'); await page.click('#choose');

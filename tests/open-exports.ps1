@@ -1,5 +1,6 @@
 # Opens with Windows itself what tests/test_exports.py took from the site: each size of each icon, and the ZIP.
-param([Parameter(Mandatory)][string]$Folder)
+# Then compiles and runs the Win32 code with the Iodine font.
+param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Font)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 Add-Type -TypeDefinition @'
@@ -41,4 +42,19 @@ foreach ($name in $zip.names) {
     $style = if ($zip.plain -contains $name) { 'regular' } else { 'filled' }
     foreach ($end in '.svg', '.20.svg') { [xml](Get-Content (Join-Path $new "$style/$name$end") -Raw) | Out-Null }
 }
-"$($icons.Count) icons in 8 sizes and a ZIP of $wanted files open"
+
+$codes = @($made | Where-Object kind -eq 'win32')
+if ($codes.Count -lt 2) { throw "only $($codes.Count) Win32 files" }
+$program = Join-Path $Folder 'win32.exe'
+foreach ($one in $codes) {
+    $path = (Convert-Path (Join-Path $Folder $one.file)).Replace('\', '/')
+    clang -Wall -Werror "-DSNIPPET=`"$path`"" (Join-Path $PSScriptRoot 'win32.c') -o $program -Xlinker /subsystem:console -lgdi32 -luser32
+    if ($LASTEXITCODE) { throw "$($one.file) does not compile" }
+    $said = & $program (Convert-Path $Font)
+    if ($LASTEXITCODE) { throw "$($one.file): $said" }
+}
+foreach ($one in $made | Where-Object kind -eq 'xaml') {
+    $icon = ([xml](Get-Content (Join-Path $Folder $one.file) -Raw)).FontIcon
+    if ($icon.Glyph.Length -ne 1 -or $icon.FontSize -ne '20') { throw "$($one.file): $($icon.OuterXml)" }
+}
+"$($icons.Count) icons in 8 sizes and a ZIP of $wanted files open, $($codes.Count) Win32 files draw"

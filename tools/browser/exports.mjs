@@ -14,6 +14,7 @@ import {build} from 'esbuild';
 import {chromium} from 'playwright-core';
 import {compile} from 'svelte/compiler';
 import {compileScript, compileTemplate, parse} from 'vue/compiler-sfc';
+import {file as called} from '../../site/export.js';
 import {serve} from './serve.mjs';
 
 const [folder, source, out] = process.argv.slice(2), modules = fileURLToPath(new URL('node_modules', import.meta.url));
@@ -56,7 +57,7 @@ const near = (a, b, what) => {
 };
 
 const taken = async (page, press, about) => {
-  const own = String(++count).padStart(3, '0'), [file] = await Promise.all([page.waitForEvent('download'), page.click(press)]), name = `${own}-${file.suggestedFilename()}`;
+  const own = String(++count).padStart(3, '0'), [file] = await Promise.all([page.waitForEvent('download'), page.click(press)]).catch(async e => { throw new Error(`${JSON.stringify(about)}: the page says ${JSON.stringify(await page.locator('.told').allTextContents())}; ${e.message.slice(0, 90)}`); }), name = `${own}-${file.suggestedFilename()}`;
   await file.saveAs(join(out, name));
   made.push({file: name, ...about});
   return join(out, name);
@@ -138,9 +139,45 @@ for (const [, title, text] of guide.matchAll(/^##+ (.*)\n([^]*?)(?=^##|$(?![^]))
     assert.equal(name, 'mine'); near(await pixels(svg, 20), want, `docs/use.md, use in ${kind}`);
   }
 }
-/* Two on one page: no mask answers to two drawings. */
-const ids = all.flatMap(({texts}) => [...new Set([...texts.html.matchAll(/ id="([^"]+)"/g)].map(m => m[1]))]);
-assert.ok(ids.length > 2 && new Set(ids).size === ids.length, `masks: ${ids}`);
+/* Two of one symbol on a page, the first hidden: the second has masks of its own, so it is still whole. */
+{
+  const page = await context.newPage(), c = all.find(({c}) => c.name === masked).c, html = [], marks = text => [...text.matchAll(/ id="([^"]+)"/g)].map(m => m[1]);
+  await page.goto(`${site.address}/icons/${masked}/`);
+  await page.waitForSelector('.take form');
+  await page.selectOption('[name=as]', 'html');
+  for (const [style, size, colour] of [['accent', 16, ''], ['accent', 32, ''], ['accent', 20, ''], ['accent', 32, '#c42b1c'], ['filled', 32, '']]) {
+    if (!symbols.find(s => s.name === masked).styles.includes(style)) continue;
+    await page.click(`.styles label:has([value=${style}])`);
+    await page.setChecked('[name=colour-on]', !!colour); if (colour) await page.fill('[name=colour]', colour);
+    await page.selectOption('[name=size]', String(size));
+    await page.waitForFunction(([size, colour]) => { const t = document.querySelector('.see pre')?.textContent ?? ''; return t.includes(`width="${size}"`) && t.includes(colour || 'currentColor'); }, [size, colour]);
+    html.push(await page.textContent('.see pre'));
+  }
+  const ids = html.flatMap(marks);
+  assert.ok(html.length >= 4 && ids.length >= html.length && new Set(ids).size === ids.length, `masks: ${ids}`);
+  const whole = async (first, wait) => {
+    await page.setContent(`<body style="margin:0;color:#000;background:#fff"><div id="one" style="visibility:hidden;height:40px">${first}</div><div id="two">${html[1]}</div>`);
+    return page.locator('#two').screenshot();
+  };
+  assert.deepEqual(await whole(html[0]), await whole(''), 'a hidden drawing empties the other');
+  await page.close();
+  for (const [kind, end] of [['react', 'jsx'], ['vue', 'vue'], ['svelte', 'svelte']]) {
+    const file = made.find(m => m.kind === kind && m.name === masked).file, page = await context.newPage();
+    const twice = {react: "import * as All from './F'; const I = Object.values(All)[0]; export default () => <><I/><I/></>;",
+      vue: "<script setup>\nimport I from './F';\n</script>\n<template><I/><I/></template>", svelte: "<script>\nimport I from './F';\n</script>\n<I/><I/>"}[kind].replace('./F', '../' + file);
+    mkdirSync(join(out, 'twice'), {recursive: true}); writeFileSync(join(out, 'twice', `App.${end}`), twice);
+    await page.setContent('<div id="place"></div>'); await page.evaluate(await bundled(kind, `./twice/App.${end}`));
+    const both = await page.$$eval('#place svg', all => all.map(s => [[...s.querySelectorAll('[id]')].map(e => e.id), [...s.querySelectorAll('[mask]')].map(e => e.getAttribute('mask').slice(5, -1))]));
+    assert.equal(both.length, 2, kind);
+    assert.ok(both.every(([own, asked]) => own.length && asked.every(id => own.includes(id))) && !both[0][0].some(id => both[1][0].includes(id)), `${kind}: ${JSON.stringify(both)}`);
+    await page.close();
+  }
+}
+/* No two exports of all symbols have one file name, also where names differ only in capitals. */
+for (const kind of ['svg', 'png', 'react', 'vue', 'svelte']) {
+  const names = symbols.flatMap(s => s.styles.map(style => called({name: s.name, style}, kind, {size: 16}).toLowerCase()));
+  assert.equal(new Set(names).size, names.length, `${kind}: ${names.filter((n, i) => names.indexOf(n) !== i)}`);
+}
 /* The character is one the font has, and only then is there font code. */
 const table = JSON.parse(readFileSync(join(folder, 'data/symbols.json'), 'utf8')).symbols;
 for (const {c, texts, offered} of all) {

@@ -6,8 +6,10 @@ export const drawnAt = size => size % 20 ? 16 : 20;
 const ACCENT = '#0078D4', ICON = [16, 20, 24, 32, 40, 48, 64, 256];
 const big = word => word[0].toUpperCase() + word.slice(1);
 
-/* The drawing in its colours, turned if it has to be. Its masks are named after the drawing: one name, one mask. */
-function inside(d, look, own = `${d.name}-${d.style}-${drawnAt(look.size)}`) {
+/* The drawing in its colours, turned if it has to be. Its masks are named after all that was chosen, so two different exports never share one:
+   a mask in a drawing that is hidden shows nothing, and would empty the other. */
+const named = (d, look) => [d.name, d.style, look.size, look.colour?.slice(1), look.accent?.slice(1), look.rtl && d.mirror && 'rtl'].filter(Boolean).join('-');
+function inside(d, look, own = named(d, look)) {
   const n = drawnAt(look.size), ids = [...d.inner[n].matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   const inner = d.inner[n].replace(/(\bid="|url\(#)([^")]+)/g, (_, open, id) => `${open}${own}-${ids.indexOf(id) + 1}`)
     .replace(/<[^>]*data-layer="accent"[^>]*>/g, part => part.replace(' data-layer="accent"', '').replaceAll('currentColor', look.accent || ACCENT))
@@ -16,7 +18,7 @@ function inside(d, look, own = `${d.name}-${d.style}-${drawnAt(look.size)}`) {
 }
 const open = (d, look, more) => `<svg ${more}viewBox="0 0 ${drawnAt(look.size)} ${drawnAt(look.size)}" width="${look.size}" height="${look.size}"`;
 export const svg = (d, look) => `${open(d, look, 'xmlns="http://www.w3.org/2000/svg" ')}>${inside(d, look)}</svg>`;
-const html = (d, look) => `${open(d, look, '')} aria-hidden="true">${inside(d, look)}</svg>`;
+const html = (d, look, own) => `${open(d, look, '')} aria-hidden="true">${inside(d, look, own)}</svg>`;
 const address = (d, look) => 'data:image/svg+xml,' + svg(d, look).replaceAll('"', "'").replace(/[%#<>]/g, encodeURIComponent);
 const jsx = text => text.replace(/ stroke-(width|linecap|linejoin)=/g, (_, what) => ` stroke${big(what)}=`);
 
@@ -34,7 +36,11 @@ ${d.more ? '    im_icon_add_more(); /* this symbol is of the second part; once i
 `;
 };
 const slug = d => 'icon-' + d.name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
-const component = d => big(d.name) + (d.style === 'regular' ? '' : big(d.style)) + 'Icon';
+/* The style stands after "Icon": there is a symbol MobSnoozeFilled beside MobSnooze in Filled. */
+const component = d => big(d.name) + 'Icon' + (d.style === 'regular' ? '' : big(d.style));
+/* A component is used many times on a page, so each use names its masks itself: `write` puts the name into an attribute. */
+const masked = (d, look, write) => html(d, look, '@').replace(/([\w-]+)="(url\(#)?@-(\d+)\)?"/g, (_, key, url, n) => write(key, url ? ['url(#', `-${n})`] : ['', `-${n}`]));
+const uses = d => d.inner[16].includes(' id=') || d.inner[20].includes(' id=');
 
 /* What is offered: its name, the end of its file, and what it is made of. `needs` leaves out what a symbol cannot give. */
 export const KINDS = {
@@ -44,9 +50,9 @@ export const KINDS = {
   ico: {group: 'Picture', label: 'Windows icon (ICO)', end: 'ico', sizes: [], save: true},
   html: {group: 'Code', label: 'HTML', end: 'html', text: html},
   data: {group: 'Code', label: 'Data address', end: 'txt', text: address},
-  react: {group: 'Code', label: 'React', end: 'jsx', text: (d, look) => `export function ${component(d)}(props) {\n  return (\n    ${jsx(html(d, look)).replace('>', ' {...props}>')}\n  );\n}\n`},
-  vue: {group: 'Code', label: 'Vue', end: 'vue', text: (d, look) => `<template>\n  ${html(d, look)}\n</template>\n`},
-  svelte: {group: 'Code', label: 'Svelte', end: 'svelte', text: (d, look) => `<script>\n  let props = $props();\n</script>\n\n${html(d, look).replace('>', ' {...props}>')}\n`},
+  react: {group: 'Code', label: 'React', end: 'jsx', text: (d, look) => `${uses(d) ? "import {useId} from 'react';\n\n" : ''}export function ${component(d)}(props) {\n${uses(d) ? '  const id = useId();\n' : ''}  return (\n    ${jsx(masked(d, look, (key, [a, b]) => `${key}={\`${a}\${id}${b}\`}`)).replace('>', ' {...props}>')}\n  );\n}\n`},
+  vue: {group: 'Code', label: 'Vue', end: 'vue', text: (d, look) => `${uses(d) ? "<script setup>\nimport {useId} from 'vue';\n\nconst id = useId();\n</script>\n\n" : ''}<template>\n  ${masked(d, look, (key, [a, b]) => `:${key}="\`${a}\${id}${b}\`"`)}\n</template>\n`},
+  svelte: {group: 'Code', label: 'Svelte', end: 'svelte', text: (d, look) => `<script>\n  let props = $props();${uses(d) ? '\n  const id = $props.id();' : ''}\n</script>\n\n${masked(d, look, (key, [a, b]) => `${key}="${a}{id}${b}"`).replace('>', ' {...props}>')}\n`},
   c: {group: 'Code', label: 'C, Impossible UI', end: 'c', text: c, needs: 'c', wide: true},
   character: {group: 'Iodine font', label: 'Character', end: 'txt', text: d => String.fromCodePoint(parseInt(d.code, 16)), needs: 'code', sizes: []},
   css: {group: 'Iodine font', label: 'CSS', end: 'css', needs: 'code', wide: true, text: (d, look) => `@font-face {\n  font-family: Iodine;\n  src: url("Iodine-Regular.woff2") format("woff2");\n}\n.${slug(d)}::before {\n  content: "\\${d.code}";\n  font: ${look.size}px/1 Iodine;${look.colour ? `\n  color: ${look.colour};` : ''}\n}\n`},
@@ -184,7 +190,7 @@ export function take(article, ask, tint) {
     + '<div class="do"><button class="btn" type="button" name="copy">Copy</button><button class="btn" type="button" name="save">Save</button></div><p class="told" role="status"></p>';
   box.querySelector('h2').after(form);
   const at = form.elements, told = teller($('.told')), see = $('.see'), refused = $('.refused');
-  let chosen = 0, turn = 0, made;
+  let chosen = 0, turn = 0;
   at.as.value = kinds.some(([k]) => k === last) ? last : 'svg';
 
   const read = () => {
@@ -204,7 +210,10 @@ export function take(article, ask, tint) {
     if (kind === 'raw') {
       const reply = await fetch(`/svg/${d.style}/${d.name}${l.size === 20 ? '.20' : ''}.svg`);
       if (!reply.ok) throw new Error(reply.status);
-      return reply.text();
+      const text = await reply.text(), plain = inner => { const ids = []; return inner.replace(/(\bid="|url\(#)([^")]+)/g, (_, open, id) => { if (!ids.includes(id)) ids.push(id); return open + ids.indexOf(id); }); };
+      /* The file has to be the drawing that stands here: the site may have been published anew since. */
+      if (plain(text) !== plain(drawn(d.inner[l.size], l.size))) throw new Error('renewed');
+      return text;
     }
     return KINDS[kind].text(d, l);
   };
@@ -231,12 +240,11 @@ export function take(article, ask, tint) {
     try {
       const content = await make();
       if (mine !== turn) return;
-      if (made) URL.revokeObjectURL(made);
-      made = '';
       if (content instanceof Blob) {
         const shown = new Image();
         shown.alt = `${d.name}, as it will be saved`;
-        made = shown.src = URL.createObjectURL(content);
+        const made = shown.src = URL.createObjectURL(content);
+        shown.onload = shown.onerror = () => URL.revokeObjectURL(made);
         if (kind === 'png') shown.width = shown.height = Math.min(l.size, 128); else shown.width = shown.height = 48;
         see.replaceChildren(shown);
       } else {
@@ -246,27 +254,29 @@ export function take(article, ask, tint) {
         text.className = kind === 'character' ? 'glyph' : KINDS[kind].wide ? 'wide' : '';
         see.replaceChildren(text);
       }
-    } catch { if (mine === turn) lost(show); }
+    } catch (e) { if (mine === turn) lost(show, e); }
   };
-  const lost = again => {
-    const button = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: 'Try again', onclick: () => { told(''); again(); }});
+  const lost = (again, e) => {
+    const other = e.message === 'renewed';
+    const button = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: other ? 'Load the page again' : 'Try again', onclick: () => { if (other) return location.reload(); told(''); again(); }});
     see.replaceChildren(button);
-    told(at.as.value === 'raw' ? 'The file could not be loaded.' : 'The picture could not be made.', true);
+    told(other ? 'The site has a new drawing of this symbol since the page was opened.' : at.as.value === 'raw' ? 'The file could not be loaded.' : 'The picture could not be made.', true);
   };
   const what = () => `${KINDS[at.as.value].label} of ${facts.name}`;
   at.copy.onclick = async () => {
+    const said = what(); /* of the kind that was asked for, also when another is chosen meanwhile */
     if (at.as.value !== 'png') {
       let text;
-      try { text = await make(); } catch { return lost(() => at.copy.click()); }
-      return copyText(text, refused, told, what());
+      try { text = await make(); } catch (e) { return lost(() => at.copy.click(), e); }
+      return copyText(text, refused, told, said);
     }
     /* The picture is made while the clipboard waits: Safari takes it only within the press of the button. */
-    let failed = false;
+    let failed;
     try {
-      await navigator.clipboard.write([new ClipboardItem({'image/png': make().catch(e => { failed = true; throw e; })})]);
-      told(`Copied: ${what()}`);
+      await navigator.clipboard.write([new ClipboardItem({'image/png': make().catch(e => { failed = e; throw e; })})]);
+      told(`Copied: ${said}`);
     } catch {
-      if (failed) return lost(show);
+      if (failed) return lost(show, failed);
       told('The browser did not take the picture. Save it instead.', true);
       at.save.focus();
     }
@@ -274,7 +284,7 @@ export function take(article, ask, tint) {
   at.save.onclick = async () => {
     const name = file(read(), at.as.value, look());
     let content;
-    try { content = await make(); } catch { return lost(show); }
+    try { content = await make(); } catch (e) { return lost(show, e); }
     hand(name, content);
     told(`Handed to the browser: ${name}`);
   };

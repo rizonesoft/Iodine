@@ -62,6 +62,9 @@ jobs:
         with:
           name: exports
           path: exports
-      - name: Windows opens every icon and ZIP
+      - name: Windows opens every icon and ZIP, and draws with the font
         shell: pwsh
-        run: ./tests/open-exports.ps1 exports
+        run: |
+          Invoke-WebRequest https://github.com/rizonesoft/ImpossibleFonts/releases/latest/download/iodine.zip -OutFile iodine.zip
+          Expand-Archive iodine.zip font
+          ./tests/open-exports.ps1 exports (Get-ChildItem font -Recurse -Filter Iodine-Regular.ttf)[0]

@@ -95,6 +95,10 @@ import SaveIcon from './SaveIcon.vue';
 <SaveIcon class="mine"/>
 ```
 
+Some drawings, most of them Filled or Accent, cut one shape out of another with a mask. Each use of a component names its masks itself, so a component may stand on a page as often as you like. That needs React 18, Vue 3.5 or Svelte 5.20. HTML has fixed names: use a symbol with a mask twice in one page only when you copied it twice with different settings, or take the sprite.
+
+A component in another style has the style at its end: `SaveIconFilled`.
+
 ## In C, with Impossible UI
 
 ```c

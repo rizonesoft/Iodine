@@ -1,5 +1,5 @@
 import {find, prepare} from '/search.js';
-import {copyText, hand, list, pack, sprite, take, teller} from '/export.js';
+import {drawnAt, copyText, hand, list, pack, sprite, take, teller} from '/export.js';
 
 const $ = (s, from = document) => from.querySelector(s), $$ = (s, from = document) => [...from.querySelectorAll(s)];
 const root = document.documentElement;
@@ -51,9 +51,10 @@ function enliven(article, first, ask) {
     large.innerHTML = large.innerHTML.replace(/(\bid="|url\((?:&quot;)?#)/g, '$1large-');
     old.replaceWith(large);
   });
+  const style = styles.some(l => l.control.value === first) ? first : 'regular'; /* not every symbol has every style */
   styles.forEach(label => {
     label.control.disabled = false;
-    label.control.checked = label.control.value === (first ?? 'regular');
+    label.control.checked = label.control.value === style;
     if (label.control.checked) wear(label);
   });
   let turn = 0;
@@ -79,10 +80,10 @@ function enliven(article, first, ask) {
     for (const [name, colour] of [['--draw', look.colour], ['--second', look.accent]]) colour ? article.style.setProperty(name, colour) : article.style.removeProperty(name);
     draw();
   };
-  const offer = take(article, ask, tint);
-  $('.styles', article).onchange = e => { wear(e.target.closest('label')); draw(); offer(); };
-  draw();
-  return () => { draw(); offer(); };
+  const offer = take(article, ask, tint); /* which draws, on a page of its own */
+  $('.styles', article).onchange = e => { wear(e.target.closest('label')); if (ask) draw(); offer(); };
+  if (ask) draw();
+  return () => { if (ask) draw(); offer(); };
 }
 
 const alone = $('.page .symbol');
@@ -94,7 +95,6 @@ function browse() {
   const START = {q: '', role: '', style: 'regular', font: '', size: 40, colour: '', accent: '', dir: 'ltr', names: '', symbol: ''};
   const TIMES = ['', '', 'twice', 'three times', 'four times'];
   const grid = $('#grid'), work = $('#work'), panel = $('#panel'), q = $('#q'), look = $('#look'), none = $('#none'), bar = $('.bar');
-  const drawnAt = size => size % 20 ? 16 : 20;
   let symbols = [], commit = '', at = new Map(), index, shown = [], state = {...START}, cell = 72, wide = 72, tall = 72, columns = 1, active = 0, renewed = false;
   const pictures = new Map(), rows = new Map();
 
@@ -159,11 +159,11 @@ function browse() {
     }).join('');
     return line;
   };
-  const paint = () => {
+  const paint = (spare = 3) => {
     frame = 0;
     bar.classList.toggle('over', scrollY > top - bar.offsetHeight - (innerWidth < 800 ? 0 : 69) + 4);
     const last = Math.ceil(shown.length / columns) - 1, held = document.activeElement?.closest?.('.gr');
-    const from = Math.max(0, Math.floor((scrollY - top) / tall) - 3), to = Math.min(last, Math.ceil((scrollY + innerHeight - top) / tall) + 3);
+    const from = Math.max(0, Math.floor((scrollY - top) / tall) - spare), to = Math.min(last, Math.ceil((scrollY + innerHeight - top) / tall) - 1 + spare);
     for (const [n, line] of rows) if ((n < from || n > to) && line !== held) { line.remove(); rows.delete(n); }
     let after = null, fresh = false;
     for (const [n, line] of rows) if (n > to) after = line;
@@ -181,16 +181,17 @@ function browse() {
   };
   const afresh = () => {
     const held = grid.contains(document.activeElement);
-    rows.clear(); grid.replaceChildren(); place(); paint();
+    rows.clear(); grid.replaceChildren(); place(); paint(0);
+    frame ||= requestAnimationFrame(() => { frame = requestAnimationFrame(() => paint()); }); /* what is in view first, the rows around it when that is seen */
     if (held && shown.length) focus(active);
   };
-  addEventListener('scroll', () => { frame ||= requestAnimationFrame(paint); }, {passive: true});
+  addEventListener('scroll', () => { frame ||= requestAnimationFrame(() => paint()); }, {passive: true});
   /* In the next frame: drawn at once, the grid would change its own height while its size is being told. */
   new ResizeObserver(() => requestAnimationFrame(() => { if (index && !grid.hidden && grid.clientWidth !== width) afresh(); })).observe(grid);
 
   const reveal = n => {
     active = Math.max(0, Math.min(shown.length - 1, n));
-    const y = top + Math.floor(active / columns) * tall, small = innerWidth < 800, cover = $('.bar').offsetHeight + (small ? 0 : 69), end = small && !panel.hidden ? panel.offsetTop : innerHeight;
+    const y = top + Math.floor(active / columns) * tall, small = innerWidth < 800, cover = $('.bar').offsetHeight + (small ? 0 : 69), end = small && !panel.hidden ? panel.offsetTop : innerHeight - pick.offsetHeight;
     if (y < scrollY + cover) scrollTo(0, y - cover);
     else if (y + tall > scrollY + end) scrollTo(0, y + tall - end + 8);
     paint();
@@ -262,7 +263,7 @@ function browse() {
   /* A choice of symbols. It stays while one searches and filters, and when the choosing is left and taken up again. */
   let picking = false, anchor = -1;
   const picked = new Set(), pick = $('#pick'), as = $('#pick-as'), told = teller($('#pick-told')), field = $('#pick-text');
-  const styled = i => symbols[i].styles.includes(state.style);
+  const styled = (i, style = state.style) => symbols[i].styles.includes(style);
   const tally = () => {
     if (!picking) return;
     const say = n => n.toLocaleString('en'), here = new Set(shown), hidden = [...picked].filter(i => !here.has(i)).length, plain = [...picked].filter(i => !styled(i)).length;
@@ -288,24 +289,25 @@ function browse() {
     tally();
   };
   /* The chosen symbols with both drawings; one without the style of the settings comes in Regular. */
-  const gather = async () => {
-    const all = [...picked].sort((a, b) => a - b), needed = [...new Set(all.map(i => styled(i) ? state.style : 'regular'))], sets = {};
+  const gather = async (all, wanted) => {
+    const worn = i => styled(i, wanted) ? wanted : 'regular', needed = [...new Set(all.map(worn))], sets = {};
     await Promise.all(needed.flatMap(style => [16, 20].map(async n => {
       sets[style + n] = await drawings(style, n);
       if (!fits(sets[style + n], style)) { pictures.delete(`${style}-${n}`); throw new Error('damaged'); }
     })));
     return all.map(i => {
-      const {name, meaning, role, codes, mirror} = symbols[i], style = styled(i) ? state.style : 'regular';
+      const {name, meaning, role, codes, mirror} = symbols[i], style = worn(i);
       return {name, style, mirror, inner: {16: sets[style + 16][i], 20: sets[style + 20][i]}, about: {name, meaning, role, codepoints: codes.map(code => 'U+' + code)}};
     });
   };
   const deliver = async act => {
     field.hidden = true;
-    const kind = as.value;
+    /* What was asked for is what comes, whatever is changed while the drawings load. */
+    const kind = as.value, now = state, chosen = [...picked].sort((a, b) => a - b);
     try {
-      const all = await gather();
-      if (kind === 'json') return await act(list(all, commit), 'iodine-symbols.json');
-      if (kind === 'sprite') return await act(sprite(all, {size: state.size, colour: state.colour, accent: state.accent, rtl: state.dir === 'rtl'}), 'iodine-symbols.svg');
+      const all = await gather(chosen, now.style);
+      if (kind === 'json') return await act(list(all, commit), 'iodine-symbols.json', all.length);
+      if (kind === 'sprite') return await act(sprite(all, {size: now.size, colour: now.colour, accent: now.accent, rtl: now.dir === 'rtl'}), 'iodine-symbols.svg');
       const licence = await fetch('/LICENSE.txt');
       if (!licence.ok) throw new Error(licence.status);
       await act(pack(all, commit, await licence.text()), 'iodine-symbols.zip');
@@ -317,7 +319,7 @@ function browse() {
   $('#pick-none').onclick = () => { picked.clear(); anchor = -1; tally(); $('#pick-all').focus(); };
   as.onchange = () => { told(''); field.hidden = true; tally(); };
   $('#pick-save').onclick = () => deliver((content, name) => { hand(name, content); told(`Handed to the browser: ${name}`); });
-  $('#pick-copy').onclick = () => deliver(content => copyText(content, field, told, `JSON of ${picked.size.toLocaleString('en')} symbols`));
+  $('#pick-copy').onclick = () => deliver((content, name, many) => copyText(content, field, told, `JSON of ${many.toLocaleString('en')} symbols`));
 
   /* Every change goes through here: state, address, page. */
   let entered = false, newest = 0, painted = null, opened = {symbol: '', style: ''}, asked;
