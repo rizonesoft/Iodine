@@ -1,11 +1,9 @@
 {
   "schema_version": 1,
   "title": "Impossible Iodine",
-  "icon": "identity/icon-256.png",
+  "icon": "identity/icon.ico",
   "agents": [
-    "claude",
-    "agy",
-    "codex"
+    "claude"
   ],
   "skip_permissions": false,
   "links": []
