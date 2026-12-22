@@ -25,6 +25,14 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: A browser
+        working-directory: tools/browser
+        run: |
+          npm ci --ignore-scripts
+          npx playwright-core install --with-deps chromium
       - name: The project's own tests
         run: python3 -m unittest discover -s tests   # Python fails a run that finds no test
       - name: The plan

@@ -1,0 +1,209 @@
+"""The website: built whole from the copy, checked, and exchanged in one step."""
+import html
+import io
+import json
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import font
+import website
+from sync import Refused, digest, file_of
+
+FONTS = {"release": "v9.9", "codes": {"E74E": ["Save"], "E700": ["GlobalNavButton", "GlobalNavigationButton"]}}
+NEEDED = ("GlobalNavButton", "Brightness", "Search", "ChevronLeft", "ChevronRight", "Cancel", "Save", "SaveAs", "ActionCenter")
+
+
+class Small(unittest.TestCase):
+    """A repository with a few symbols, that a test may spoil."""
+    def setUp(self):
+        place = tempfile.TemporaryDirectory()
+        self.addCleanup(place.cleanup)
+        self.root = Path(place.name)
+        for name in ("site", "identity"):
+            shutil.copytree(ROOT / name, self.root / name)
+        top, own = ROOT / "symbols", self.root / "symbols"
+        rows = json.loads((top / "index.json").read_text())
+        self.rows = [r for r in rows if r["name"] in NEEDED] + [r for r in rows if not r["codepoint"] and len(r["styles"]) == 3][:3]
+        for r in self.rows:
+            for style in r["styles"]:
+                for size in (16, 20):
+                    path = file_of(r["name"], style, size, bool(r["codepoint"]) and (top / file_of(r["name"], style, size, True)).exists())
+                    (own / path).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(top / path, own / path)
+        for name in ("manifest.json", "sync.json"):
+            shutil.copy(top / name, own / name)
+        self.write("legacy-aliases.json", {})
+        self.write("moved.json", {})
+        self.write("index.json", self.rows)
+
+    def write(self, name, value):
+        (self.root / "symbols" / name).write_text(json.dumps(value))
+
+    def build(self, fonts=FONTS):
+        return website.Site(self.root, fonts).build()
+
+
+class Pages(Small):
+    def test_two_builds_are_the_same_and_every_symbol_has_its_page(self):
+        files = self.build()
+        self.assertEqual(files, self.build())
+        titles, says = set(), set()
+        for r in self.rows:
+            page = files[f"icons/{r['name']}/index.html"].decode()
+            titles.add(re.search("<title>(.*?)</title>", page)[1])
+            says.add(re.search('name="description" content="(.*?)"', page)[1])
+            self.assertEqual(2 + 2 * len(r["styles"]), page.split('<div class="few">')[0].split("<article")[1].count("<svg "))
+            self.assertIn(f"<loc>{website.HOME}/icons/{r['name']}/</loc>", files["sitemap.xml"].decode())
+            self.assertIn(f'href="/icons/{r["name"]}/"', files["index.html"].decode())
+            self.assertIn(f"href=/icons/{r['name']}/>", files["icons/index.html"].decode())
+        self.assertEqual((len(self.rows),) * 2, (len(titles), len(says)))
+
+    def test_words_of_the_copy_are_never_markup(self):
+        self.rows[0]["meaning"], self.rows[0]["fluent"] = 'a <b onclick="x">&amp; {{main}}', ["<i>"]
+        self.write("index.json", self.rows)
+        page = self.build()[f"icons/{self.rows[0]['name']}/index.html"].decode()
+        self.assertNotIn("<b ", page)
+        self.assertNotIn("<i>", page)
+        self.assertIn(html.escape('<b onclick="x">&amp; {{main}}'), page)
+
+    def test_old_names_lead_on_or_say_that_they_are_gone(self):
+        self.write("moved.json", {"OldSave": "Save", "Lost": None})
+        files = self.build()
+        old, gone = files["icons/OldSave/index.html"].decode(), files["icons/Lost/index.html"].decode()
+        self.assertIn('<meta http-equiv="refresh" content="0;url=/icons/Save/">', old)
+        self.assertIn(f'<link rel="canonical" href="{website.HOME}/icons/Save/">', old)
+        self.assertIn('<a href="/icons/Save/">Go to Save</a>', old)
+        self.assertIn("Lost is gone", gone)
+        self.assertIn('href="/?q=Lost"', gone)
+        self.assertNotIn("OldSave", files["sitemap.xml"].decode())
+        save = next(s for s in json.loads(files["data/symbols.json"])["symbols"] if s[0] == "Save")
+        self.assertIn("OldSave", save[8])
+
+    def test_a_dead_link_is_refused(self):
+        page = self.root / "site/browser.html"
+        page.write_text(page.read_text() + '<a href="/nowhere/">x</a>')
+        with self.assertRaisesRegex(Refused, "index.html: /nowhere/"):
+            self.build()
+
+    def test_the_font_says_which_symbols_it_has(self):
+        files = self.build()
+        table = {s[0]: s for s in json.loads(files["data/symbols.json"])["symbols"]}
+        self.assertEqual((1, 0), (table["Save"][7], table["SaveAs"][7]))
+        self.assertIn("In 9.9", files["icons/Save/index.html"].decode())
+        self.assertIn("Not in the font", files["icons/SaveAs/index.html"].decode())
+        self.assertIn("GlobalNavigationButton", table["GlobalNavButton"][8])
+
+    def test_a_change_of_anything_is_another_batch(self):
+        first = website.Site(self.root, FONTS).batch
+        (self.root / "site/words.json").write_text("{}")
+        second = website.Site(self.root, FONTS).batch
+        self.assertEqual(3, len({first, second, website.Site(self.root, {**FONTS, "release": "v9.10"}).batch}))
+
+
+class Drawings(unittest.TestCase):
+    def test_every_drawing_is_that_of_the_copy(self):
+        site = website.Site(ROOT, FONTS)
+        site.data()
+        table = json.loads(site.files["data/symbols.json"])["symbols"]
+        seen = 0
+        for style in website.STYLES:
+            for size in (16, 20):
+                drawings = json.loads(site.files[f"data/{style}-{size}.json"])["drawings"]
+                self.assertEqual(len(site.symbols), len(drawings))
+                for s, row, drawing in zip(site.symbols, table, drawings):
+                    self.assertEqual(s["name"], row[0])
+                    self.assertEqual(style in s["styles"], drawing is not None)
+                    if drawing is None:
+                        continue
+                    first = (ROOT / "symbols" / file_of(s["name"], style, size, True)).exists()
+                    source = (ROOT / "symbols" / file_of(s["name"], style, size, first)).read_text().rstrip()
+                    for n, own in enumerate(re.findall(r'\bid="([^"]+)"', source)):
+                        drawing = drawing.replace(f'id="m{n}"', f'id="{own}"').replace(f"url(#m{n})", f"url(#{own})")
+                    self.assertEqual(source, f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" width="{size}" height="{size}">{drawing}</svg>')
+                    seen += 1
+        self.assertEqual(sum(2 * len(s["styles"]) for s in site.symbols), seen)
+
+
+class Writing(unittest.TestCase):
+    def setUp(self):
+        place = tempfile.TemporaryDirectory()
+        self.addCleanup(place.cleanup)
+        self.out = Path(place.name) / "out"
+        self.old = {"index.html": b"old", "data/symbols.json": b"{}", "gone.html": b"x"}
+        self.new = {"index.html": b"new", "data/symbols.json": b"{}", "a/b.html": b"y"}
+
+    def there(self):
+        return {str(p.relative_to(self.out)): p.read_bytes() for p in self.out.rglob("*") if p.is_file()}
+
+    def test_a_new_site_takes_the_place_of_the_old(self):
+        website.write(self.old, self.out)
+        self.out.with_name("out.new").mkdir()       # what a build that was killed left
+        (self.out.with_name("out.new") / "half").touch()
+        website.write(self.new, self.out)
+        self.assertEqual(self.new, self.there())
+        self.assertEqual(["out"], [p.name for p in self.out.parent.iterdir()])
+
+    def test_a_full_disk_leaves_the_old_site(self):
+        website.write(self.old, self.out)
+        real, left = Path.write_bytes, [2]
+
+        def full(path, data):
+            left[0] -= 1
+            if left[0] < 0:
+                raise OSError(28, "No space left on device")
+            return real(path, data)
+        with mock.patch.object(Path, "write_bytes", full), self.assertRaisesRegex(Refused, "No space left"):
+            website.write(self.new, self.out)
+        self.assertEqual(self.old, self.there())
+        website.write(self.new, self.out)
+        self.assertEqual(self.new, self.there())
+
+    def test_a_folder_with_something_else_is_left_alone(self):
+        self.out.mkdir()
+        (self.out / "letter.txt").write_text("mine")
+        with self.assertRaisesRegex(Refused, "something else"):
+            website.write(self.new, self.out)
+        self.assertEqual({"letter.txt": b"mine"}, self.there())
+
+
+class Font(unittest.TestCase):
+    def archive(self, listed, **files):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as out:
+            for name, content in {font.MAP: json.dumps(listed), font.FONT: "font", **files}.items():
+                if content is not None:
+                    out.writestr(name, content)
+        return data.getvalue()
+
+    def test_a_good_release(self):
+        data = self.archive({"E74E": {"segoe": "Save", "mdl2": "Save"}, "E700": {"segoe": "A", "mdl2": "B"}})
+        self.assertEqual({"release": "v1", "codes": {"E700": ["A", "B"], "E74E": ["Save"]}}, font.read("v1", digest(data), data))
+
+    def test_a_damaged_release_is_refused_by_name(self):
+        good = self.archive({"E74E": {}})
+        for reason, data, sha in (("another digest", good, digest(b"")), ("not the Iodine font", b"no archive", None),
+                                  ("not the Iodine font", self.archive({"E74E": {}}, **{font.FONT: None}), None),
+                                  ("damaged", self.archive({"E74E": {}}, **{font.FONT: ""}), None),
+                                  ("no code point", self.archive({}), None), ("no code point", self.archive([]), None),
+                                  ("wrong entry", self.archive({"zz": {}}), None), ("wrong entry", self.archive({"E74E": 1}), None)):
+            with self.subTest(reason), self.assertRaisesRegex(Refused, f"v1.*{reason}|{reason}"):
+                font.read("v1", sha or digest(data), data)
+
+    def test_a_release_without_the_font_is_refused(self):
+        sha = "sha256:" + "0" * 64
+        self.assertEqual(("v1", "0" * 64), font.latest(lambda path: {"tag_name": "v1", "assets": [{"name": "x.zip", "digest": sha}, {"name": font.ASSET, "digest": sha}]}))
+        for answer in ({}, {"tag_name": "v1", "assets": []}, {"tag_name": "v1", "assets": [{"name": font.ASSET, "digest": None}]}, {"tag_name": "../x", "assets": [{"name": font.ASSET, "digest": sha}]}, []):
+            with self.subTest(answer), self.assertRaisesRegex(Refused, "no iodine.zip"):
+                font.latest(lambda path: answer)
+
+
+if __name__ == "__main__":
+    unittest.main()

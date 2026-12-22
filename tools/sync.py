@@ -90,8 +90,8 @@ def run(*command, cwd=None, data=None, timeout=900):
 
 # Which commit
 
-def github(path):
-    return parse(run("gh", "api", f"repos/{SDK}/{path}", timeout=120), f"GitHub, {path}")
+def github(path, repo=SDK):
+    return parse(run("gh", "api", f"repos/{repo}/{path}", timeout=120), f"GitHub, {path}")
 
 
 def choose(recorded, ask=github):

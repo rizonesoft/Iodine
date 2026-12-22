@@ -1,0 +1,378 @@
+import {find, prepare} from '/search.js';
+
+const $ = (s, from = document) => from.querySelector(s), $$ = (s, from = document) => [...from.querySelectorAll(s)];
+const root = document.documentElement;
+
+/* Header: light and dark follow the system until the reader chooses; the menu of a narrow screen. */
+const repaint = new Set();
+$('#theme').onclick = () => {
+  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('im-theme', root.dataset.theme); } catch { /* it lasts for this page */ }
+  repaint.forEach(f => f());
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => repaint.forEach(f => f()));
+$('#menu').onclick = () => $('#menu').setAttribute('aria-expanded', $('#tools').classList.toggle('open'));
+
+/* A drawing. Its masks get names of their own: two drawings on one page may not share them. */
+let count = 0;
+const svg = (inner, drawn, size) => {
+  const own = 'k' + ++count;
+  return `<svg viewBox="0 0 ${drawn} ${drawn}" width="${size}" height="${size}" aria-hidden="true" focusable="false">${inner.replace(/(id="|url\(#)m/g, '$1' + own + 'm')}</svg>`;
+};
+
+/* The pixels of a drawing at its own size, as this browser draws them. */
+export async function pixels(picture, n) {
+  const look = getComputedStyle(picture), copy = picture.cloneNode(true);
+  copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  copy.setAttribute('width', n); copy.setAttribute('height', n);
+  copy.style.color = look.color;
+  const layers = $$('[data-layer=accent]', picture);
+  $$('[data-layer=accent]', copy).forEach((part, i) => {
+    const is = getComputedStyle(layers[i]);
+    for (const key of ['stroke', 'fill']) if (part.getAttribute(key) === 'currentColor') part.setAttribute(key, is[key]);
+  });
+  const image = new Image();
+  image.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+  await image.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = n;
+  canvas.getContext('2d').drawImage(image, 0, 0, n, n);
+  return canvas;
+}
+
+/* One symbol, on its page or in the panel: real pixels over the outline, and the switch between them. */
+function enliven(article, first) {
+  const styles = $$('.styles label', article);
+  const wear = label => $$('.px svg', article).forEach((old, i) => {
+    /* The masks keep their names: the same drawing answers to them in both places. */
+    old.replaceWith($$('svg', label)[i].cloneNode(true));
+  });
+  styles.forEach(label => {
+    label.control.disabled = false;
+    label.control.checked = label.control.value === (first ?? 'regular');
+    if (label.control.checked) wear(label);
+  });
+  let turn = 0;
+  const draw = async () => {
+    const mine = ++turn;
+    for (const box of $$('.px', article)) {
+      try {
+        const canvas = await pixels($('svg', box), +box.dataset.n);
+        if (mine !== turn) return;
+        canvas.setAttribute('aria-hidden', 'true');
+        $('canvas', box)?.remove();
+        box.append(canvas);
+        box.classList.add('drawn');
+      } catch { /* the outline is there */ }
+    }
+  };
+  const view = $('.view', article);
+  if (view) {
+    view.hidden = false;
+    view.onchange = e => article.classList.toggle('outline', e.target.value === 'outline');
+  }
+  $('.styles', article).onchange = e => { wear(e.target.closest('label')); draw(); };
+  draw();
+  return draw;
+}
+
+const alone = $('.page .symbol');
+if (alone) repaint.add(enliven(alone));
+if ($('#grid')) browse();
+
+function browse() {
+  const SIZES = [16, 20, 32, 40, 48, 60, 64, 80], STYLES = ['regular', 'filled', 'accent'];
+  const START = {q: '', role: '', style: 'regular', font: '', size: 40, colour: '', accent: '', dir: 'ltr', symbol: ''};
+  const TIMES = ['', '', 'twice', 'three times', 'four times'];
+  const grid = $('#grid'), work = $('#work'), panel = $('#panel'), q = $('#q'), look = $('#look'), none = $('#none');
+  const drawnAt = size => size % 20 ? 16 : 20;
+  let symbols = [], at = new Map(), index, shown = [], state = {...START}, cell = 72, wide = 72, columns = 1, active = 0, renewed = false;
+  const pictures = new Map(), rows = new Map();
+
+  /* The address holds the whole view; what it does not know is ignored. */
+  const known = {
+    q: v => v.slice(0, 200), role: v => roles().includes(v) && v, style: v => STYLES.includes(v) && v, font: v => ['yes', 'no'].includes(v) && v,
+    size: v => SIZES.includes(+v) && +v, colour: v => /^[0-9a-f]{6}$/i.test(v) && '#' + v.toLowerCase(), accent: v => /^[0-9a-f]{6}$/i.test(v) && '#' + v.toLowerCase(),
+    dir: v => v === 'rtl' && v, symbol: v => at.has(v) && v,
+  };
+  const roles = () => $$('input[name=role]').map(i => i.value).filter(Boolean);
+  const fromAddress = () => {
+    const from = new URLSearchParams(location.search);
+    return Object.fromEntries(Object.entries(START).map(([k, first]) => [k, from.has(k) && known[k](from.get(k)) || first]));
+  };
+  const address = (s = state) => {
+    const to = new URLSearchParams();
+    for (const [k, first] of Object.entries(START)) if (s[k] !== first) to.set(k, String(s[k]).replace(/^#/, ''));
+    return '/' + (to.size ? '?' + to : '');
+  };
+
+  const load = async name => {
+    const reply = await fetch(`/data/${name}.json?v=${root.dataset.batch}`);
+    if (!reply.ok) throw new Error(`${name}: ${reply.status}`);
+    const data = await reply.json();
+    /* The site was published anew while this page was open: its drawings are in another order. */
+    if (data.batch !== root.dataset.batch) { renewed = true; throw new Error(`${name}: another batch`); }
+    return data;
+  };
+  const drawings = (style, drawn) => {
+    const name = `${style}-${drawn}`;
+    if (!pictures.has(name)) pictures.set(name, load(name).then(d => d.drawings).catch(e => { pictures.delete(name); throw e; }));
+    return pictures.get(name);
+  };
+
+  /* The grid: rows in view and a few around them; the page itself scrolls. */
+  let ink = [], frame = 0, top = 0, width = 0;
+  const place = () => {
+    cell = parseFloat(getComputedStyle(grid).getPropertyValue('--cell'));
+    if (state.size > cell - 16) cell = state.size + 16;
+    columns = Math.max(1, Math.floor(grid.clientWidth / cell));
+    width = grid.clientWidth;
+    wide = width / columns;
+    grid.style.height = Math.ceil(shown.length / columns) * cell + 'px';
+    grid.setAttribute('aria-rowcount', Math.ceil(shown.length / columns));
+    grid.setAttribute('aria-colcount', columns);
+    top = grid.getBoundingClientRect().top + scrollY;
+  };
+  const row = n => {
+    const line = document.createElement('div');
+    line.className = 'gr';
+    line.setAttribute('role', 'row');
+    line.setAttribute('aria-rowindex', n + 1);
+    line.style.top = n * cell + 'px';
+    const drawn = drawnAt(state.size);
+    line.innerHTML = shown.slice(n * columns, (n + 1) * columns).map((i, c) => {
+      const s = symbols[i], here = n * columns + c;
+      return `<div role="gridcell" aria-colindex="${c + 1}"><a class="cell${s.mirror ? ' flips' : ''}" style="width:${wide}px;height:${cell}px" href="/icons/${s.name}/" data-at="${here}" tabindex="${here === active ? 0 : -1}"`
+        + ` aria-label="${s.name}" title="${s.name}"${s.name === state.symbol ? ' aria-current="true"' : ''}>${svg(ink[i], drawn, state.size)}</a></div>`;
+    }).join('');
+    return line;
+  };
+  const paint = () => {
+    frame = 0;
+    const last = Math.ceil(shown.length / columns) - 1, held = document.activeElement?.closest?.('.gr');
+    const from = Math.max(0, Math.floor((scrollY - top) / cell) - 3), to = Math.min(last, Math.ceil((scrollY + innerHeight - top) / cell) + 3);
+    for (const [n, line] of rows) if ((n < from || n > to) && line !== held) { line.remove(); rows.delete(n); }
+    for (let n = from; n <= to; n++) if (!rows.has(n)) {
+      const line = row(n), after = [...rows].filter(([m]) => m > n).sort((a, b) => a[0] - b[0])[0];
+      after ? after[1].before(line) : grid.append(line);
+      rows.set(n, line);
+    }
+  };
+  const afresh = () => {
+    const held = grid.contains(document.activeElement);
+    rows.clear(); grid.replaceChildren(); place(); paint();
+    if (held && shown.length) focus(active);
+  };
+  addEventListener('scroll', () => { frame ||= requestAnimationFrame(paint); }, {passive: true});
+  new ResizeObserver(() => { if (index && !grid.hidden && grid.clientWidth !== width) afresh(); }).observe(grid);
+
+  const reveal = n => {
+    active = Math.max(0, Math.min(shown.length - 1, n));
+    const y = top + Math.floor(active / columns) * cell, cover = $('.bar').getBoundingClientRect().height + (innerWidth < 800 ? 0 : 69);
+    if (y < scrollY + cover) scrollTo(0, y - cover);
+    else if (y + cell > scrollY + innerHeight) scrollTo(0, y + cell - innerHeight + 8);
+    paint();
+  };
+  const focus = n => {
+    reveal(n);
+    $$('.cell[tabindex="0"]', grid).forEach(c => c.tabIndex = -1);
+    const target = $(`.cell[data-at="${active}"]`, grid);
+    if (target) { target.tabIndex = 0; target.focus({preventScroll: true}); }
+  };
+  grid.onkeydown = e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const page = Math.max(1, Math.floor((innerHeight - 200) / cell)) * columns, start = active - active % columns;
+    const to = {ArrowRight: active + 1, ArrowLeft: active - 1, ArrowDown: active + columns, ArrowUp: active - columns, Home: start, End: start + columns - 1, PageDown: active + page, PageUp: active - page}[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    if (e.key === 'ArrowUp' && active < columns) q.focus(); else focus(to);
+  };
+  grid.addEventListener('focusin', e => { const c = e.target.closest('.cell'); if (c?.dataset.at) active = +c.dataset.at; });
+  let keyed = false;
+  addEventListener('keydown', () => { keyed = true; }, true);
+  addEventListener('pointerdown', () => { keyed = false; }, true);
+  grid.onclick = e => {
+    const c = e.target.closest('.cell');
+    if (!c || !index || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    active = +c.dataset.at;
+    entered = keyed || e.detail === 0; /* by key: the panel takes the focus */
+    set({symbol: symbols[shown[active]].name}, true);
+  };
+
+  /* What is shown: search, then filters. The counts of the roles leave their own filter out. */
+  const passes = (s, skip) => s.styles.includes(state.style) && (!state.font || (state.font === 'yes') === s.font) && (skip === 'role' || !state.role || s.role === state.role);
+  const choose = () => {
+    const all = state.q.trim() ? find(index, state.q) : symbols.map((_, i) => i);
+    const open = all.filter(i => passes(symbols[i], 'role')), tally = {};
+    for (const i of open) tally[symbols[i].role] = (tally[symbols[i].role] ?? 0) + 1;
+    $$('.roles label').forEach(l => $('span', l).textContent = (l.control.value ? tally[l.control.value] ?? 0 : open.length).toLocaleString('en'));
+    shown = open.filter(i => passes(symbols[i]));
+    const say = n => n.toLocaleString('en');
+    $('#count').textContent = shown.length === symbols.length ? `${say(symbols.length)} symbols` : `${say(shown.length)} of ${say(symbols.length)} symbols`;
+    none.hidden = shown.length > 0;
+    grid.hidden = !shown.length;
+    if (!shown.length) empty(all.length);
+  };
+  const empty = found => {
+    const names = {role: state.role && `Show every role`, style: state.style !== 'regular' && 'Show Regular', font: state.font && 'With and without the font'};
+    none.replaceChildren(Object.assign(document.createElement('h2'), {textContent: state.q.trim() ? `No symbol for “${state.q.trim()}”${found ? ' with these filters' : ''}` : 'No symbol with these filters'}));
+    const button = (text, change) => none.append(Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: text, onclick: () => { set(change); q.focus(); }}));
+    if (!found) none.append(Object.assign(document.createElement('p'), {textContent: 'Try another word for what it means, such as “delete” or “message”.'}));
+    else for (const [k, text] of Object.entries(names)) if (text) button(text, {[k]: START[k]});
+    if (state.q) button('Clear the search', {q: ''});
+  };
+
+  /* Every change goes through here: state, address, page. */
+  let entered = false, newest = 0;
+  async function set(change, step = false) {
+    const before = state;
+    state = {...state, ...change};
+    if (address() !== location.pathname + location.search) history[step ? 'pushState' : 'replaceState'](null, '', address());
+    await show(before);
+  }
+  async function show(before) {
+    const mine = ++newest;
+    const changed = keys => !before || keys.some(k => before[k] !== state[k]);
+    if (q.value !== state.q) q.value = state.q;
+    for (const k of ['role', 'style', 'font', 'dir']) $$(`input[name=${k}]`).forEach(i => i.checked = i.value === state[k]);
+    const drawn = drawnAt(state.size), times = state.size / drawn;
+    $('#size').value = SIZES.indexOf(state.size);
+    $('#size').setAttribute('aria-valuetext', `${state.size} pixels`);
+    $('#size-now').textContent = `${state.size} px`;
+    $('#size-says').textContent = times === 1 ? `The ${drawn} px drawing as it is` : `The ${drawn} px drawing, ${TIMES[times]} as large`;
+    for (const [k, name, token] of [['colour', '--draw', '--ink'], ['accent', '--second', '--acc']]) {
+      state[k] ? root.style.setProperty(name, state[k]) : root.style.removeProperty(name);
+      $('#' + k).value = state[k] || getComputedStyle(root).getPropertyValue(token).trim();
+    }
+    $('#reset').hidden = !(state.colour || state.accent);
+    work.classList.toggle('rtl', state.dir === 'rtl');
+    if (changed(['q', 'role', 'style', 'font', 'size'])) {
+      let next;
+      try { next = await drawings(state.style, drawn); } catch { return failed(); }
+      if (mine !== newest) return;
+      ink = next;
+      choose();
+      ways();
+      if (before && changed(['q', 'role', 'style', 'font'])) { active = 0; if (scrollY > 0) scrollTo(0, 0); }
+      afresh();
+    }
+    if (changed(['symbol', 'style'])) await open(mine, before);
+    else if (changed(['colour', 'accent'])) redraw();
+  }
+  const failed = () => {
+    none.hidden = false; grid.hidden = true;
+    none.replaceChildren(Object.assign(document.createElement('h2'), {textContent: 'The symbols could not be loaded'}),
+      Object.assign(document.createElement('p'), {textContent: renewed ? 'The site has new symbols since this page was opened.' : 'The connection may be gone.'}),
+      Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: 'Try again', onclick: () => renewed ? location.reload() : index ? show(null) : begin()}));
+  };
+
+  /* The panel shows the article of the symbol's own page. */
+  const ways = () => { /* on from the open symbol */
+    const here = shown.indexOf(at.get(state.symbol));
+    $('#back').disabled = here <= 0;
+    $('#next').disabled = here < 0 || here === shown.length - 1;
+    return here;
+  };
+  let redraw = () => {};
+  repaint.add(() => { show(state); redraw(); });
+  async function open(mine, before) {
+    const mark = () => $$('.cell', grid).forEach(c => c.getAttribute('aria-label') === state.symbol ? c.setAttribute('aria-current', 'true') : c.removeAttribute('aria-current'));
+    mark();
+    if (!state.symbol) {
+      const had = panel.contains(document.activeElement);
+      panel.hidden = true;
+      work.classList.remove('chosen');
+      afresh();
+      if (had) focus(active); else if (before?.symbol) reveal(active);
+      return;
+    }
+    let article;
+    try {
+      const reply = await fetch(`/icons/${state.symbol}/`);
+      if (!reply.ok) throw new Error(reply.status);
+      article = document.adoptNode($('.symbol', new DOMParser().parseFromString(await reply.text(), 'text/html')));
+    } catch {
+      article = document.createElement('article');
+      article.className = 'symbol';
+      article.innerHTML = '<h1></h1><p class="says">This symbol could not be loaded. The connection may be gone.</p><button type="button" class="btn">Try again</button>';
+      $('h1', article).textContent = state.symbol;
+      $('button', article).onclick = () => open(newest);
+    }
+    if (mine !== newest) return;
+    const title = document.createElement('h2');
+    title.className = 'h1'; title.id = 'chosen'; title.tabIndex = -1;
+    title.textContent = $('h1', article).textContent;
+    $('h1', article).replaceWith(title);
+    article.classList.toggle('flips', symbols[at.get(state.symbol)].mirror);
+    $('.symbol', panel)?.remove();
+    panel.append(article);
+    panel.hidden = false;
+    panel.scrollTop = 0;
+    $('#own').href = `/icons/${state.symbol}/`;
+    const here = ways();
+    if (!work.classList.contains('chosen')) { work.classList.add('chosen'); afresh(); }
+    if (here >= 0) reveal(here);
+    redraw = enliven(article, state.style);
+    if (entered) title.focus({preventScroll: true});
+    entered = false;
+  }
+  const beside = by => {
+    const here = shown.indexOf(at.get(state.symbol)) + by;
+    if (here < 0 || here >= shown.length) return;
+    active = here;
+    set({symbol: symbols[shown[here]].name});
+  };
+  const close = () => { active = Math.max(0, shown.indexOf(at.get(state.symbol))); set({symbol: ''}, true); };
+  $('#back').onclick = () => beside(-1);
+  $('#next').onclick = () => beside(1);
+  $('#close').onclick = close;
+  panel.onclick = e => { /* a related symbol opens here, not on its page */
+    const to = e.target.closest('.few .cell')?.getAttribute('href').split('/')[2];
+    if (!to || !at.has(to) || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    entered = true;
+    set({symbol: to}, true);
+  };
+
+  q.oninput = () => set({q: q.value});
+  q.onkeydown = e => {
+    if (e.key === 'ArrowDown' && shown.length) { e.preventDefault(); focus(0); }
+    else if (e.key === 'Enter' && shown.length) { active = 0; entered = true; set({symbol: symbols[shown[0]].name}, true); }
+  };
+  $('#search').onsubmit = e => e.preventDefault();
+  look.onchange = e => { if (['role', 'style', 'font', 'dir'].includes(e.target.name)) set({[e.target.name]: e.target.value}); };
+  $('#size').oninput = e => set({size: SIZES[e.target.value]});
+  for (const k of ['colour', 'accent']) $('#' + k).oninput = e => set({[k]: e.target.value});
+  $('#reset').onclick = () => { set({colour: '', accent: ''}); $('#colour').focus(); };
+  $('#open-look').onclick = () => { $('#open-look').setAttribute('aria-expanded', look.classList.toggle('open')); afresh(); };
+  addEventListener('keydown', e => {
+    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && document.activeElement.type !== 'radio';
+    if ((e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.shiftKey)) { e.preventDefault(); q.focus(); q.select(); }
+    else if (e.key === 'Escape' && !e.defaultPrevented) {
+      if (state.symbol) { e.preventDefault(); close(); }
+      else if (document.activeElement === q && state.q) { e.preventDefault(); set({q: ''}); }
+    }
+  });
+  addEventListener('popstate', () => { const before = state; state = fromAddress(); show(before); });
+
+  async function begin() {
+    try {
+      const [data, words] = await Promise.all([load('symbols'), load('words'), drawings('regular', 20)]);
+      symbols = data.symbols.map(([name, meaning, role, styles, mirror, codes, fluent, font, other]) =>
+        ({name, meaning, role: data.roles[role], styles: STYLES.filter((_, i) => styles >> i & 1), mirror: !!mirror, codes, fluent, font: !!font, other}));
+      at = new Map(symbols.map((s, i) => [s.name, i]));
+      index = prepare(symbols, words.words);
+    } catch { return failed(); }
+    const typed = q.value; /* before this script was ready */
+    state = fromAddress();
+    if (typed && !state.q) state.q = typed;
+    grid.classList.remove('first');
+    grid.setAttribute('role', 'grid');
+    grid.setAttribute('aria-label', 'Symbols');
+    await show(null);
+    root.dataset.ready = '';
+  }
+  begin();
+}

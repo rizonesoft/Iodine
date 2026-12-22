@@ -1,0 +1,3 @@
+/* design-lint: allow font-family-literal -- a face gives a family its name */
+@font-face{font-family:Inter;src:url(/fonts/inter.woff2) format("woff2");font-weight:400 700;font-display:swap}
+@font-face{font-family:"Plus Jakarta Sans";src:url(/fonts/plus-jakarta-sans.woff2) format("woff2");font-weight:600 800;font-display:swap}

@@ -1,0 +1,25 @@
+<div class="shell">
+<form class="side" id="look" aria-label="Look and filter" autocomplete="off">
+<h2>Look</h2>
+<div class="row"><label for="size">Size <span id="size-now">40 px</span></label><input id="size" type="range" min="0" max="7" step="1" value="3" aria-describedby="size-says"><p class="hint" id="size-says">The 20 px drawing, twice as large</p></div>
+<div class="row"><span class="name" id="n-style">Style</span><div class="seg" role="radiogroup" aria-labelledby="n-style"><label><input type="radio" name="style" value="regular" checked>Regular</label><label><input type="radio" name="style" value="filled">Filled</label><label><input type="radio" name="style" value="accent">Accent</label></div></div>
+<div class="row"><div class="colours"><div class="colour"><label for="colour">Colour</label><input id="colour" type="color" value="#0b1830"></div><div class="colour"><label for="accent">Accent colour</label><input id="accent" type="color" value="#0a5fc4"></div></div><button class="text" id="reset" type="button" hidden>Reset the colours</button></div>
+<div class="row"><span class="name" id="n-dir">Direction</span><div class="seg" role="radiogroup" aria-labelledby="n-dir"><label><input type="radio" name="dir" value="ltr" checked>Left to right</label><label><input type="radio" name="dir" value="rtl">Right to left</label></div></div>
+<h2>Show</h2>
+<div class="row"><span class="name" id="n-font">In the Iodine font</span><div class="seg" role="radiogroup" aria-labelledby="n-font"><label><input type="radio" name="font" value="" checked>All</label><label><input type="radio" name="font" value="yes">Yes</label><label><input type="radio" name="font" value="no">No</label></div></div>
+<div class="roles" role="radiogroup" aria-label="Role">
+{{roles}}
+</div>
+</form>
+<main class="main" id="main" tabindex="-1">
+<div class="intro"><h1>The symbols of Impossible OS</h1><p>Drawn pixel by pixel for 16 and for 20.</p></div>
+<div class="bar"><form class="field" id="search" role="search">{{icon:Search}}<label class="sr" for="q">Search the symbols</label><input id="q" type="search" placeholder="Search by name, meaning or code point" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" enterkeyhint="search"><kbd aria-hidden="true">/</kbd></form>
+<button class="btn" id="open-look" type="button" aria-expanded="false" aria-controls="look">Look and filter</button>
+<p class="count" id="count" role="status">{{count}} symbols</p></div>
+<div class="work" id="work">
+<div><div class="grid first" id="grid">{{first}}</div><div class="none" id="none" hidden></div>
+<p class="about"><a href="/icons/">All {{count}} symbols as a list</a>. Drawn in <a href="https://sdk.impossibleos.co/">Impossible SDK</a>, copied from its commit <a href="https://github.com/rizonesoft/ImpossibleSDK/tree/{{commit}}/icons">{{short}}</a>. As a font: <a href="https://github.com/rizonesoft/ImpossibleFonts/releases/tag/{{release}}">Iodine {{version}}</a>.</p></div>
+<section class="panel" id="panel" aria-labelledby="chosen" hidden><div class="acts"><button class="ib" id="back" type="button" aria-label="Previous symbol">{{icon:ChevronLeft}}</button><button class="ib" id="next" type="button" aria-label="Next symbol">{{icon:ChevronRight}}</button><a class="btn" id="own" href="/icons/">Open its page</a><span class="gap"></span><button class="ib" id="close" type="button" aria-label="Close">{{icon:Cancel}}</button></div></section>
+</div>
+</main>
+</div>

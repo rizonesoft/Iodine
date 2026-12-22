@@ -44,14 +44,15 @@ Desktop, 1100 wide and more:
 ```
 
 - The side (240) and the panel (380) stay in view; the page scrolls the grid. Without a chosen symbol there is no panel and the grid has its room.
-- Cells are 72 square without borders or gaps. Hovered: `--bg2`. Focused: the ring. Chosen: `--lit`. No name under a symbol; its name is its label and its tooltip.
+- Above the search stands one line, "The symbols of Impossible OS", and under it "Drawn pixel by pixel for 16 and for 20." Both scroll away; the search stays.
+- Cells are 72 high and at least 72 wide, without borders or gaps; a size over 56 makes them 16 larger than the symbol. Hovered: `--bg2`. Focused: the ring. Chosen: `--lit`. No name under a symbol; its name is its label and its tooltip.
 - 800 to 1099: the panel lies over the right of the grid.
 
-Phone, below 800: search under the header, stays in view; a button "Look and filter" opens the settings above the grid; cells are 64; the panel is a sheet from the bottom, at most 80 percent high, with its own scroll and a close button.
+Phone, below 800: search under the header, stays in view; a button "Look and filter" opens the settings above the grid; cells are 64 or more; the panel is a sheet from the bottom, at most 80 percent high, with its own scroll and a close button.
 
 Settings, one row each:
 
-- **Size**: 16, 20, 32, 40, 48, 60, 64, 80. A size is a whole multiple of the 16 or the 20 pixel drawing and uses that drawing. The text beside it says which: "40, the 20 px drawing twice". At first 40.
+- **Size**: 16, 20, 32, 40, 48, 60, 64, 80. 20, 40, 60 and 80 use the 20 pixel drawing, the others the 16 pixel one, always a whole number of times. The text under it says which: "The 20 px drawing, twice as large". At first 40.
 - **Style**: Regular, Filled, Accent. Shows the symbols that have the style.
 - **Colour** and **Accent colour**: colour fields, with "Reset" when changed. At first the theme's text and accent.
 - **Direction**: left to right, right to left. Right to left turns the symbols that flip.
@@ -63,9 +64,9 @@ Settings, one row each:
 One article, the same in the panel and on the page `/icons/<Name>/`:
 
 1. The name, and its meaning as a sentence.
-2. The pixel view: the 16 and the 20 pixel drawing side by side, each shown 176 large as real pixels over the grid lines. A switch shows the outline instead.
-3. At true size: every style at 16 and 20 on the page's ground.
-4. Facts: role, styles, code point with its Segoe name, Fluent names, flips right to left, whether the Iodine font has it.
+2. The pixel view: the 16 and the 20 pixel drawing side by side, each shown 160 large (320 on its page) as real pixels over the grid lines, so that a pixel is a whole number of the screen's. A switch shows the outline instead.
+3. The styles, each at its true size of 16 and 20. The chosen one is shown large above; in the panel it is at first the style of the settings.
+4. Facts: role, code points or "None", whether the Iodine font has it and which version, Fluent names, other and old names, whether it flips right to left.
 5. Related symbols, 12 at most, as cells.
 
 The panel has "Open its page", previous and next, and close.
@@ -74,7 +75,9 @@ The panel has "Open its page", previous and next, and close.
 
 - Before the script runs: the first 160 symbols are in the page as links. Without scripts they stay, with a link to the list of all symbols, `/icons/`.
 - Nothing found: "No symbol for 'xyz'." with buttons that drop the search or the filter that empties it.
-- Data that does not load: "The symbols could not be loaded." with "Try again".
+- Data that does not load: "The symbols could not be loaded" with "Try again". A site published anew while the page was open says so, and "Try again" loads the page.
+- A filter that leaves the open symbol out: the panel stays, without previous and next.
+- Without scripts, or when the script fails to load: the settings, the search and the switch of light and dark are not shown.
 - An address with an unknown symbol, role or setting: ignored, the rest applies.
 - An old name: its page leads to the present symbol; a name that is gone says so and offers the search.
 

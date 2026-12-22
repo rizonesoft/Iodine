@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       commit: ${{ steps.sync.outputs.commit }}
+      pushed: ${{ steps.sync.outputs.pushed }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,3 +46,12 @@ jobs:
     uses: ./.github/workflows/tests.yml
     with:
       commit: ${{ needs.sync.outputs.commit }}
+
+  site:
+    needs: sync
+    if: needs.sync.outputs.pushed
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

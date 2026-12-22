@@ -1,0 +1,78 @@
+name: Site
+
+# iodine.impossibleos.co, made from the copy in symbols/ and never kept in git.
+# One run builds it, tests that very folder in three browsers, publishes it and
+# reads it back. A push starts it; sync.yml calls it for a new batch.
+on:
+  push:
+    branches: [main]
+    paths: [symbols/**, site/**, identity/**, tools/**, tests/searches.json, .github/workflows/pages.yml]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# One at a time. A run that waits gives way to a newer one, which holds it too.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      batch: ${{ steps.build.outputs.batch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main   # the newest, so that a run started again never brings an old site back
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - id: build
+        name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/website.py --out _site
+          echo "batch=$(python3 -c 'import json; print(json.load(open("_site/data/symbols.json"))["batch"])')" >> "$GITHUB_OUTPUT"
+      - name: Browsers
+        working-directory: tools/browser
+        run: |
+          npm ci --ignore-scripts
+          npx playwright-core install --with-deps chromium firefox webkit
+      - name: Test what will be published
+        run: node tools/browser/check.mjs _site symbols
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: https://iodine.impossibleos.co/
+    steps:
+      - uses: actions/deploy-pages@v5
+      - name: Read it back
+        env:
+          BATCH: ${{ needs.build.outputs.batch }}
+        run: |
+          for i in $(seq 40); do
+            live=$(curl -fsSL "https://iodine.impossibleos.co/data/symbols.json?v=$RANDOM$i" | head -c 40) || true
+            case "$live" in *"\"batch\":\"$BATCH\""*) echo "live: $BATCH"; exit 0;; esac
+            sleep 15
+          done
+          echo "the site does not show batch $BATCH, but: $live"; exit 1

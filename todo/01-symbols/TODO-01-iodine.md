@@ -96,15 +96,28 @@ Looks and works almost like lucide.dev/icons (operator, 2026-12-22), in the look
 
 **Corrected 2026-12-22:** the design is written out in `design/SPEC.md`; each item names its files; publishing and old addresses came here from §1. The style filter and the style setting are one control, because a symbol without a Filled drawing cannot be shown Filled. Settings live in the address, so one address holds the whole view. Exports of a size, a colour and a style are §3's; here the settings change the grid, the panel and the symbol's page.
 
+**Corrected 2026-12-22, after the plan review:**
+
+- The site is built in a folder beside its place, read back, and exchanged with the old one in one step; a build that is stopped, or meets a full disk, leaves the old site, and the next build throws its leftover away. The builder is `tools/website.py`, because `site` is a module of Python itself.
+- Sizes 20, 40, 60 and 80 use the 20 pixel drawing; 16, 32, 48 and 64 the 16 pixel one. Cells grow with the size.
+- Each drawing in the data is compared with the SDK's file, all of them; pixels are compared in the browser for both sizes, all styles, both parts, masks and flipped symbols.
+- The address and the search get hostile values in a test; what is valid beside them stays.
+- Data that is lost, damaged, refused or of another batch than the page shows "Try again" beside a list that works without scripts. Every data file carries its batch, so no old name ever stands over a new drawing.
+- Without scripts, or when the script does not load, the settings and the search are not there and the first 160 symbols and the list are.
+- History: opening, closing and a related symbol are steps; search, settings, previous and next replace the step. A filter that leaves the open symbol out keeps it open, without previous and next.
+- Settings change the grid. In the panel the style, the colours and the direction count too; it always shows both drawings. The page of a symbol shows it as published. The style shown large is chosen there as well.
+- The font list is read from the release's own archive after its digest is compared; one reading serves the whole build and its version stands on the page.
+- Checked in Chromium, Firefox and WebKit (Edge is Chromium, Safari is WebKit): search, filters, pixels, colours, direction, keys, touch, history, theme and the three layouts.
+
 **Build order:**
 
 1. Design it at desktop and phone width, light and dark. Done when: the frames stand in `design/`.
-2. Build the pages from the copy with `tools/site.py`. Done when: every symbol is on the page and has a page.
+2. Build the pages from the copy with `tools/website.py`. Done when: every symbol is on the page and has a page.
 3. Make it work with `site/app.js` and `site/search.js`. Done when: the browser tests pass.
 4. Publish. Done when: the address shows every symbol.
 
 - [ ] Draw the frames of `design/SPEC.md` with real symbols: `design/desktop-light.png`, `design/desktop-dark.png`, `design/phone-light.png` and `design/phone-dark.png`. Done when: each shows the grid and a chosen symbol. Cheaper substitute: words alone.
-- [ ] Build the site with `tools/site.py --out <folder>` from `symbols/` and the templates in `site/`: the browser, the list of all symbols `/icons/`, a page for each symbol, `404.html`, `robots.txt` and `sitemap.xml`. Done when: two builds give the same bytes, every symbol has one page with its own title, description and both drawings and stands in the sitemap, and no link inside the site is dead. Cheaper substitute: a panel without an address.
+- [ ] Build the site with `tools/website.py --out <folder>` from `symbols/` and the templates in `site/`: the browser, the list of all symbols `/icons/`, a page for each symbol, `404.html`, `robots.txt` and `sitemap.xml`. Done when: two builds give the same bytes, every symbol has one page with its own title, description and both drawings and stands in the sitemap, and no link inside the site is dead. Cheaper substitute: a panel without an address.
 - [ ] Read which code points the font has from the latest release of Impossible Fonts in `tools/font.py`. Done when: a test with a small release tells a symbol that is in the font from one that is not, and a damaged or missing release fails the build by name. Cheaper substitute: every symbol with a code point called "in the font".
 - [ ] Show every symbol in a grid that stays quick in `site/app.js`: only what is in view is drawn. Done when: all symbols of the copy can be scrolled to, the first picture stands within a second at 1.6 Mbit/s and 150 ms, and in a recorded scroll through the whole grid no script task is longer than 50 ms. Cheaper substitute: pages of a hundred.
 - [ ] Search as one types in `site/search.js`, in names, meanings, roles, Fluent names, Segoe names, old names and code points, with small typing errors forgiven and common other words in `site/words.json` ("bell", "trash", "gear"). Done when: twenty recorded searches in `tests/searches.json` each have the expected symbol among the first five, within 50 ms of the key. Cheaper substitute: names alone.
@@ -113,7 +126,7 @@ Looks and works almost like lucide.dev/icons (operator, 2026-12-22), in the look
 - [ ] Open a symbol with a large pixel view of both drawings, its styles, names, meaning, code point and related symbols, the same in the panel and on its page `/icons/<Name>/`. Done when: a test compares the two, the pixel view of `Save` at 16 has the pixels Chromium gives the SDK's file, and both work without scripts as far as `design/SPEC.md` says. Cheaper substitute: a panel with other content than the page.
 - [ ] Keep the old address of every name in `symbols/moved.json`: a page that leads to the present symbol, or says that it is gone. Done when: a planted rename and removal still answer at the old address in the built site. Cheaper substitute: a dead link.
 - [ ] Everything works by keyboard, by touch and with a screen reader. Done when: `tools/browser/check.mjs` finds no axe fault on the browser with and without panel, a symbol's page, the list and the 404, at desktop and phone width in both themes, sees a planted fault, and a recorded keyboard run finds, opens and closes a symbol and comes back to its cell. Cheaper substitute: mouse alone.
-- [ ] Publish with `.github/workflows/pages.yml` on a push and after a sync that brought a new batch, once the tests of the built site pass. Done when: every symbol stands on `iodine.impossibleos.co`, and a run started by `sync.yml` published a batch without a person. Cheaper substitute: a publish by hand.
+- [ ] Publish with `.github/workflows/pages.yml` on a push and after a sync that brought a new batch, once the tests of the built site pass. One run builds, tests in Chromium, Firefox and WebKit, and deploys that very folder; runs wait for each other, and each takes the newest `main` when it starts, so an old one never comes back. Done when: every symbol stands on `iodine.impossibleos.co`, a run started by `sync.yml` published a batch without a person, the live batch is that of the build, and a failing browser test in a trial run deploys nothing. Cheaper substitute: a publish by hand.
 - [ ] Commit: `site: browser of all symbols`
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0, and the new tests fail when their production change is reverted.
@@ -176,11 +189,13 @@ The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns 
 
 **Build order:**
 
-1. Compare. Done when: each planted drift is found.
+1. Compare every asset with its source. Done when: each planted drift is found.
 2. Repair. Done when: it is gone without a person.
 
 - [ ] Compare exports, counts, pictures, README parts, the family links, the GitHub description and topics, and the live website with their sources every six hours. Done when: one planted drift of each kind is found by name. Cheaper substitute: the website alone.
 - [ ] Repair what is generated: make it again, commit only generated files, publish and check the live copy. Done when: each planted drift is repaired in a test, a second run changes nothing, and a failed repair leaves the old state and a red run. Cheaper substitute: a report.
+- [ ] Prove that every symbol has its place, in the built site and in the live one: for each symbol of `symbols/index.json` a cell in the browser, a page, a line in the list and the sitemap and every export of §3, and none of these without a symbol; each drawing is that of the SDK, by digest where the bytes are equal and by pixels where they are drawn anew. Done when: a planted loss and a planted change of a cell, a page, an export of each format, a data file, a picture in the README and a file of the live copy are each found by the symbol's name and repaired in a test, and no count is typed anywhere. Cheaper substitute: a count of the files.
+- [ ] Never change a source by a repair: a wrong drawing or a symbol without one becomes an issue that names it, and is asked of Impossible SDK. Done when: a planted wrong source leaves `symbols/` as the SDK has it and opens one issue. Cheaper substitute: a corrected copy.
 - [ ] Compare the symbols with the font of the latest Impossible Fonts release, and show on each page whether the font has the present drawing. Done when: a missing and an older glyph are told apart, and the difference is shown and never repaired here. Cheaper substitute: a note in the README.
 - [ ] Compare `identity/` with the icon of Iodine on the newest main of Impossible Brand, and the icon of each desktop shortcut with `identity/`. Done when: a planted older icon is found by name; on GitHub the repair takes the files, and on the operator's machine `tools/shortcuts.py` writes the shortcuts again, both tested. Cheaper substitute: the files compared and the shortcuts forgotten.
 - [ ] Open one issue for what a machine cannot repair, and close it when it is gone. Done when: a planted case opens one issue, not two, and closes it. Cheaper substitute: a red run alone.

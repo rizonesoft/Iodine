@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""iodine.impossibleos.co, built whole from symbols/ and site/.
+
+    python3 tools/website.py --out <folder> [--font <file.json>]
+
+--font takes a saved answer of tools/font.py; without it the latest release of
+Impossible Fonts is read. The folder is written beside its place, checked, and
+then takes it in one step: a build that fails leaves the old one as it is.
+"""
+import argparse
+import json
+import math
+import re
+import sys
+from collections import Counter, defaultdict
+from html import escape
+from pathlib import Path
+
+import font
+from sync import Refused, digest, discard, exchange, file_of, parse, rows
+
+ROOT = Path(__file__).resolve().parent.parent
+HOME = "https://iodine.impossibleos.co"
+STYLES = ("regular", "filled", "accent")
+FIRST = 160       # symbols that are in the first page itself
+RELATED = 12
+COPIED = ("style.css", "app.js", "search.js", "fonts/inter.woff2", "fonts/plus-jakarta-sans.woff2",
+          "fonts/OFL-inter.txt", "fonts/OFL-plus-jakarta-sans.txt")
+
+
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+class Site:
+    def __init__(self, root, fonts):
+        self.root, self.fonts, self.files = root, fonts, {}
+        top = root / "symbols"
+        data = {name: (top / name).read_bytes() for name in ("index.json", "manifest.json", "legacy-aliases.json", "moved.json", "sync.json")}
+        read = {name: parse(content, name) for name, content in data.items()}
+        self.symbols = read["index.json"]
+        self.known = rows(data)
+        self.moved, self.commit = read["moved.json"], read["sync.json"]["commit"]
+        self.names = defaultdict(list)     # what else a symbol was or is called
+        self.codes = {s["name"]: [s["codepoint"][2:]] if s["codepoint"] else [] for s in self.symbols}
+        for code, name in read["legacy-aliases.json"].items():
+            self.codes[name].append(code.removeprefix("U+"))
+        for old, name in self.moved.items():
+            if name:
+                self.names[name].append(old)
+        for name, codes in self.codes.items():
+            for other in (n for c in codes for n in fonts["codes"].get(c, []) if n != name and n not in self.names[name]):
+                self.names[name].append(other)
+        self.pictures = {}
+        for s in self.symbols:
+            first = (top / file_of(s["name"], "regular", 16, True)).exists()
+            for style in s["styles"]:
+                for size in (16, 20):
+                    self.pictures[s["name"], style, size] = self.inside((top / file_of(s["name"], style, size, first)).read_text())
+        self.templates = {name: (root / "site" / name).read_text() for name in ("page.html", "browser.html")}
+        parts = [compact(sorted(self.pictures.items())), *data.values(), compact(fonts), Path(__file__).read_bytes(),
+                 *(p.read_bytes() for folder in ("site", "identity") for p in sorted((root / folder).rglob("*")) if p.is_file())]
+        self.batch = digest(b"".join(digest(p).encode() for p in parts))[:12]
+        self.count = 0
+
+    @staticmethod
+    def inside(svg):
+        """What a drawing holds, with its masks numbered."""
+        found = re.fullmatch(r'<svg xmlns="http://www\.w3\.org/2000/svg" viewBox="0 0 (\d+) \1" width="\1" height="\1">(.*)</svg>\s*', svg, re.S)
+        if not found:
+            raise Refused(f"a drawing opens in a way this build does not know: {svg[:120]}")
+        inner = found[2]
+        for n, own in enumerate(re.findall(r'\bid="([^"]+)"', inner)):
+            inner = inner.replace(f'id="{own}"', f'id="m{n}"').replace(f"url(#{own})", f"url(#m{n})")
+        return inner
+
+    def svg(self, name, style, drawn, size=None):
+        self.count += 1   # every drawing of a page has masks of its own
+        inner = re.sub(r'(\bid="|url\(#)m', rf"\1s{self.count}m", self.pictures[name, style, drawn])
+        size = size or drawn
+        return f'<svg viewBox="0 0 {drawn} {drawn}" width="{size}" height="{size}" aria-hidden="true" focusable="false">{inner}</svg>'
+
+    def fill(self, template, **values):
+        def value(found):
+            kind, _, name = found[1].partition(":")
+            return self.svg(name, "regular", 20) if kind == "icon" else str(values[kind])
+        return re.sub(r"\{\{([\w:]+)\}\}", value, template)
+
+    def page(self, path, title, description, main, head=""):
+        if path.endswith("/") or not path:
+            head = f'<link rel="canonical" href="{HOME}/{path}">\n' + head if "canonical" not in head else head
+            path += "index.html"
+        shell = self.fill(self.templates["page.html"].replace("{{main}}", "\0"), batch=self.batch, title=escape(title), description=escape(description), head=head)
+        self.files[path] = shell.replace("\0", main).encode()
+
+    def cell(self, name, drawn, size):
+        flips = " flips" if self.known[name]["mirror"] else ""
+        return f'<a class="cell{flips}" href="/icons/{name}/" aria-label="{name}" title="{name}">{self.svg(name, "regular", drawn, size)}</a>'
+
+    def article(self, s, related):
+        name, codes = s["name"], self.codes[s["name"]]
+        says = escape(s["meaning"][:1].upper() + s["meaning"][1:]).rstrip(".")
+        large = "".join(f'<figure><div class="px" data-n="{n}" style="--n:{n}">{self.svg(name, "regular", n)}</div><figcaption>{n} pixels</figcaption></figure>' for n in (16, 20))
+        styles = "".join(f'<label><input type="radio" name="shown" value="{style}"{" checked" if style == "regular" else ""} disabled>'
+                         f'<span class="true">{self.svg(name, style, 16)}{self.svg(name, style, 20)}</span>{style.capitalize()}</label>' for style in s["styles"])
+        facts = [("Role", s["role"].capitalize())]
+        if codes:
+            facts.append(("Code point", ", ".join(f"<code>{'U+' + c}</code>" for c in codes)))
+        else:
+            facts.append(("Code point", "None"))
+        there = [c for c in codes if c in self.fonts["codes"]]
+        facts.append(("Iodine font", f"In {escape(self.fonts['release'].removeprefix('v'))}" if there else "Not in the font"))
+        if s["fluent"]:
+            facts.append(("Fluent name", escape(", ".join(s["fluent"]))))
+        if self.names[name]:
+            facts.append(("Also called", escape(", ".join(self.names[name]))))
+        facts.append(("Right to left", "Flips" if s["mirror"] else "Stays as it is"))
+        few = f'<h2>Related symbols</h2><div class="few">{"".join(self.cell(n, 20, 20) for n in related)}</div>' if related else ""
+        return (f'<article class="symbol{" flips" if s["mirror"] else ""}"><h1>{name}</h1><p class="says">{says}.</p>'
+                f'<div class="pixels">{large}</div>'
+                '<div class="seg view" role="radiogroup" aria-label="Large view" hidden><label><input type="radio" name="view" value="pixels" checked>Pixels</label><label><input type="radio" name="view" value="outline">Outline</label></div>'
+                f'<h2 id="styles">Styles at true size</h2><div class="styles" role="radiogroup" aria-labelledby="styles">{styles}</div>'
+                f'<dl class="facts">{"".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in facts)}</dl>{few}</article>')
+
+    def related(self):
+        """For each symbol those that share the rarest words of its name and meaning."""
+        words, having = {}, defaultdict(list)
+        for s in self.symbols:
+            own = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+", s["name"])
+            weight = Counter({w.lower(): 3 for w in own})
+            for w in re.findall(r"[a-z]{4,}", s["meaning"].lower()):
+                weight.setdefault(w, 1)
+            words[s["name"]] = weight
+            for w in weight:
+                having[w].append(s["name"])
+        total = len(self.symbols)
+        for s in self.symbols:
+            score = Counter()
+            for w, mine in words[s["name"]].items():
+                if len(having[w]) <= total / 8:
+                    for other in having[w]:
+                        score[other] += mine * words[other][w] * math.log(total / len(having[w]))
+            score.pop(s["name"], None)
+            yield s, [n for n, points in sorted(score.items(), key=lambda x: (-x[1], x[0]))[:RELATED] if points > 5]
+
+    def build(self):
+        counts, total = Counter(s["role"] for s in self.symbols), len(self.symbols)
+        number = f"{total:,}"
+        roles = "\n".join(f'<label><input type="radio" name="role" value="{v}"{"" if v else " checked"}>{t}<span>{n:,}</span></label>'
+                          for v, t, n in [("", "All roles", total)] + [(r, r.capitalize(), counts[r]) for r in sorted(counts)])
+        self.page("", "Iodine: the symbols of Impossible OS", f"Find any of {number} symbols by name, meaning or code point and see its pixels. Drawn for 16 and for 20 pixels, in Regular, Filled and Accent.",
+                  self.fill(self.templates["browser.html"], roles=roles, count=number, first="".join(self.cell(s["name"], 20, 40) for s in self.symbols[:FIRST]),
+                            commit=self.commit, short=self.commit[:8], release=self.fonts["release"], version=self.fonts["release"].removeprefix("v")))
+        plain = '<main class="page" id="main" tabindex="-1">{}</main>'
+        for s, related in self.related():
+            says = s["meaning"][:1].upper() + s["meaning"][1:].rstrip(".")
+            code = f" Code point {s['codepoint']}." if s["codepoint"] else ""
+            self.page(f"icons/{s['name']}/", f"{s['name']} symbol, Iodine", f"{says}. The symbol {s['name']} of Impossible OS, drawn for 16 and for 20 pixels in {', '.join(s['styles'])}.{code}",
+                      plain.format('<a class="back" href="/">All symbols</a>' + self.article(s, related)))
+        for old, name in self.moved.items():
+            if name:
+                self.page(f"icons/{old}/", f"{old} is now {name}, Iodine", f"The symbol {old} is now called {name}.",
+                          plain.format(f'<h1>{old} is now {name}</h1><p class="lead"><a href="/icons/{name}/">Go to {name}</a></p>'),
+                          f'<link rel="canonical" href="{HOME}/icons/{name}/">\n<meta http-equiv="refresh" content="0;url=/icons/{name}/">\n')
+            else:
+                self.page(f"icons/{old}/", f"{old} is gone, Iodine", f"The symbol {old} is no longer part of Iodine.",
+                          plain.format(f'<h1>{old} is gone</h1><p class="lead">This symbol is no longer part of Iodine. <a href="/?q={old}">Search for one like it</a> or see <a href="/icons/">all symbols</a>.</p>'),
+                          '<meta name="robots" content="noindex">\n')
+        listed = "".join(f'<h2 id="{r}">{r.capitalize()}</h2><ul class="all">{"".join(f"<li><a href=/icons/{n}/>{n}</a></li>" for n in sorted((s["name"] for s in self.symbols if s["role"] == r), key=str.lower))}</ul>' for r in sorted(counts))
+        self.page("icons/", f"All {number} symbols, Iodine", f"Every symbol of Impossible OS by name, in {len(counts)} roles.",
+                  plain.format(f'<a class="back" href="/">Search the symbols</a><h1>All {number} symbols</h1>{listed}'))
+        self.page("404.html", "Not found, Iodine", "This page is not here.",
+                  plain.format('<h1>This page is not here</h1><p class="lead">The address may be mistyped, or the symbol may have another name. <a href="/">Search the symbols</a> or see <a href="/icons/">all of them</a>.</p>'),
+                  '<meta name="robots" content="noindex">\n')
+        self.data()
+        for name in COPIED:
+            self.files[name] = (self.root / "site" / name).read_bytes()
+        self.files["style.css"] = (self.root / "site/fonts/faces.css").read_bytes() + self.files["style.css"]
+        for name in ("icon.ico", "icon-64.png", "icon-256.png"):
+            self.files[name] = (self.root / "identity" / name).read_bytes()
+        self.files["CNAME"] = HOME.removeprefix("https://").encode() + b"\n"
+        self.files[".nojekyll"] = b""
+        self.files["robots.txt"] = f"User-agent: *\nAllow: /\nSitemap: {HOME}/sitemap.xml\n".encode()
+        addresses = ["", "icons/"] + [f"icons/{s['name']}/" for s in self.symbols]
+        self.files["sitemap.xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                                     + "".join(f"<url><loc>{HOME}/{a}</loc></url>\n" for a in addresses) + "</urlset>\n").encode()
+        self.links()
+        return self.files
+
+    def data(self):
+        roles = sorted({s["role"] for s in self.symbols})
+        table = []
+        for s in self.symbols:
+            codes = self.codes[s["name"]]
+            table.append([s["name"], s["meaning"], roles.index(s["role"]), sum(1 << STYLES.index(x) for x in s["styles"]), int(s["mirror"]),
+                          codes, s["fluent"], int(any(c in self.fonts["codes"] for c in codes)), self.names[s["name"]]])
+        self.files["data/symbols.json"] = compact({"batch": self.batch, "roles": roles, "symbols": table})
+        self.files["data/words.json"] = compact({"batch": self.batch, "words": parse((self.root / "site/words.json").read_bytes(), "words.json")})
+        for style in STYLES:
+            for size in (16, 20):
+                self.files[f"data/{style}-{size}.json"] = compact({"batch": self.batch, "drawings": [self.pictures.get((s["name"], style, size)) for s in self.symbols]})
+
+    def links(self):
+        """Every address inside the site has to answer."""
+        dead = set()
+        for path, content in self.files.items():
+            if path.endswith(".html"):
+                for link in re.findall(r'(?:href|src)="?(/[^"?#> ]*)', content.decode()):
+                    if link.lstrip("/") + ("index.html" if link.endswith("/") else "") not in self.files:
+                        dead.add(f"{path}: {link}")
+        if dead:
+            raise Refused("dead links: " + "; ".join(sorted(dead)[:20]))
+
+
+def write(files, out):
+    """Beside its place first; the old site leaves only when the new one is whole."""
+    if out.exists() and any(out.iterdir()) and not (out / "data/symbols.json").exists():
+        raise Refused(f"{out} holds something else than a built site")
+    new = out.with_name(out.name + ".new")
+    discard(new)
+    try:
+        for path, content in files.items():
+            (new / path).parent.mkdir(parents=True, exist_ok=True)
+            (new / path).write_bytes(content)
+        for path, content in files.items():
+            if (new / path).read_bytes() != content:
+                raise Refused(f"{path}: not what was written")
+        if out.exists():
+            exchange(new, out)
+        else:
+            new.rename(out)
+    except OSError as error:
+        raise Refused(f"the site could not be written: {error}") from None
+    finally:
+        discard(new)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--font", type=Path)
+    given = parser.parse_args()
+    try:
+        fonts = parse(given.font.read_bytes(), str(given.font)) if given.font else font.coverage()
+        site = Site(ROOT, fonts)
+        files = site.build()
+        write(files, given.out.absolute())
+        print(f"{len(site.symbols)} symbols, {len(files)} files, {sum(map(len, files.values())) >> 20} MB, batch {site.batch}")
+    except (Refused, OSError) as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

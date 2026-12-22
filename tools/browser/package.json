@@ -1,0 +1,9 @@
+{
+  "name": "iodine-browser-tests",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "axe-core": "4.13.0",
+    "playwright-core": "1.63.0"
+  }
+}

@@ -1,0 +1,471 @@
+/* The built site in a real browser.
+ *
+ *   node tools/browser/check.mjs <built folder> <symbols folder> [part of a check's name]
+ *
+ * Every check opens pages of its own; four run at a time. The first line of a
+ * failure names the check. Chromium runs them all, Firefox and WebKit the ones
+ * marked `every`, unless CHECK_BROWSERS names fewer.
+ */
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import axe from 'axe-core';
+import * as browsers from 'playwright-core';
+import {serve} from './serve.mjs';
+
+const [folder, source, only = ''] = process.argv.slice(2);
+const symbols = JSON.parse(readFileSync(join(source, 'index.json'), 'utf8'));
+const searches = JSON.parse(readFileSync(new URL('../../tests/searches.json', import.meta.url), 'utf8'));
+const site = await serve(folder);
+const DESKTOP = {width: 1440, height: 900}, TABLET = {width: 900, height: 800}, PHONE = {width: 390, height: 844};
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+
+async function open(browser, path = '/', {view = DESKTOP, ready = true, before, ...more} = {}) {
+  const context = await browser.newContext({viewport: view, ...more}), page = await context.newPage();
+  page.faults = [];
+  page.on('pageerror', e => page.faults.push(e.message));
+  page.setDefaultTimeout(15000);
+  await before?.(page);
+  await page.goto(site.address + path);
+  if (ready) await page.waitForSelector('[data-ready]', {state: 'attached'});
+  return page;
+}
+const names = page => page.$$eval('#grid .cell', all => all.map(a => a.getAttribute('aria-label')));
+const count = page => page.textContent('#count');
+const chosen = (page, name) => page.waitForFunction(n => document.querySelector('#chosen')?.textContent === n, name);
+const query = page => new URL(page.url()).searchParams;
+const pick = (page, name, value) => page.locator(`input[name=${name}][value="${value}"]`).locator('xpath=..').click();
+const settled = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+/* What a page works, in milliseconds of its own processor time: other work on the machine does not count. */
+async function worker(page) {
+  const line = await page.context().newCDPSession(page);
+  await line.send('Performance.enable', {timeDomain: 'threadTicks'});
+  const all = async () => (await line.send('Performance.getMetrics')).metrics.find(m => m.name === 'TaskDuration').value * 1000;
+  return async act => { const from = await all(); await act(); return await all() - from; };
+}
+
+const checks = {
+  /* Every symbol can be scrolled to, none twice, and only what is near the screen is there. */
+  async everySymbolInTheGrid(browser) {
+    const page = await open(browser);
+    await page.evaluate(() => {
+      const frame = () => new Promise(done => requestAnimationFrame(done));
+      window.seen = {found: new Map(), most: 0, blank: 0};
+      window.go = async y => { scrollTo(0, y); await frame(); await frame(); };
+      window.look = () => {
+        const cells = [...document.querySelectorAll('#grid .cell')], grid = document.querySelector('#grid').getBoundingClientRect();
+        seen.most = Math.max(seen.most, cells.length);
+        for (const c of cells) {
+          const box = c.getBoundingClientRect(), key = c.getAttribute('aria-label'), place = Math.round(box.left) + ',' + Math.round(box.top + scrollY);
+          if (!c.querySelector('svg').childElementCount || (seen.found.get(key) ?? place) !== place) seen.blank++;
+          seen.found.set(key, place);
+        }
+        const y = Math.min(innerHeight - 5, grid.bottom - 30);
+        if (y > 250 && !document.elementFromPoint(grid.left + 30, y)?.closest('.cell')) seen.blank++;
+        return document.body.scrollHeight;
+      };
+    });
+    const work = await worker(page);
+    let most = 0;
+    for (let y = 0, end = 1; y <= end; y += 630) {
+      most = Math.max(most, await work(() => page.evaluate(y => go(y), y)));
+      end = await page.evaluate(() => look());
+    }
+    const seen = await page.evaluate(() => ({names: [...window.seen.found.keys()], places: new Set(window.seen.found.values()).size, most: window.seen.most, blank: window.seen.blank}));
+    assert.deepEqual(seen.names.sort(), symbols.map(s => s.name).sort());
+    assert.equal(seen.places, symbols.length);
+    assert.equal(seen.blank, 0);
+    assert.ok(seen.most < 450, `${seen.most} cells at once`);
+    assert.ok(most <= 50, `${Math.round(most)} ms of work for one step`);
+  },
+
+  /* The first picture on a slow line: 1.6 Mbit/s, 150 ms, nothing cached. */
+  async firstPicture(browser) {
+    const page = await open(browser, '/404.html', {ready: false});
+    const line = await page.context().newCDPSession(page);
+    await line.send('Network.emulateNetworkConditions', {offline: false, latency: 150, downloadThroughput: 2e5, uploadThroughput: 1e5});
+    await line.send('Network.setCacheDisabled', {cacheDisabled: true});
+    await page.goto(site.address + '/', {waitUntil: 'commit'});
+    await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length);
+    const [paint, cells] = await page.evaluate(() => [performance.getEntriesByName('first-contentful-paint')[0].startTime, [...document.querySelectorAll('#grid .cell svg')].filter(c => c.getBoundingClientRect().top < innerHeight && c.childElementCount).length]);
+    assert.ok(cells > 50, `${cells} symbols in the first picture`);
+    assert.ok(paint < 1000, `${Math.round(paint)} ms`);
+    await page.waitForSelector('[data-ready]', {state: 'attached'});
+  },
+
+  async search(browser) {
+    const page = await open(browser);
+    for (const [text, name] of searches) {
+      await page.fill('#q', text);
+      await settled(page);
+      const first = (await names(page)).slice(0, 5);
+      assert.ok(first.includes(name), `${text}: ${first}, not ${name}`);
+    }
+    /* From the key to the new grid. */
+    if (browser.browserType().name() !== 'chromium') return;
+    const work = await worker(page);
+    for (const [text] of searches) {
+      await page.fill('#q', text.slice(0, -1)); await settled(page); await page.locator('#q').press('End');
+      const ms = await work(async () => { await page.keyboard.type(text.at(-1)); await settled(page); });
+      assert.ok(ms <= 50, `${text}: ${Math.round(ms)} ms of work`);
+    }
+  },
+
+  async filters(browser) {
+    const page = await open(browser);
+    const data = JSON.parse(readFileSync(join(folder, 'data/symbols.json'), 'utf8'));
+    const inFont = new Map(data.symbols.map(s => [s[0], !!s[7]]));
+    const say = n => n.toLocaleString('en');
+    for (const [style, role, font] of [['regular', 'devices', ''], ['filled', 'devices', ''], ['accent', 'time', 'yes'], ['accent', '', 'no'], ['regular', 'file', 'no'], ['regular', '', '']]) {
+      await pick(page, 'style', style); await pick(page, 'role', role); await pick(page, 'font', font);
+      await settled(page);
+      const open = symbols.filter(s => s.styles.includes(style) && (!font || (font === 'yes') === inFont.get(s.name)));
+      const want = open.filter(s => !role || s.role === role);
+      await page.waitForFunction(t => document.querySelector('#count').textContent.startsWith(t), say(want.length) + ' ');
+      assert.deepEqual((await names(page)).slice(0, 20), want.slice(0, 20).map(s => s.name));
+      const shown = await page.$$eval('.roles label', all => Object.fromEntries(all.map(l => [l.control.value, l.querySelector('span').textContent])));
+      for (const r of Object.keys(shown)) assert.equal(shown[r], say(open.filter(s => !r || s.role === r).length), `${r} in ${style}`);
+    }
+  },
+
+  async nothingFound(browser) {
+    const page = await open(browser, '/?q=xqzw');
+    assert.match(await page.textContent('#none'), /No symbol for “xqzw”/);
+    await page.click('#none button');
+    assert.equal(await count(page), `${symbols.length.toLocaleString('en')} symbols`);
+    await page.goto(site.address + '/?q=trash&role=time&size=32&symbol=Save');
+    await page.click('#none button:has-text("Show every role")');
+    assert.ok((await names(page)).includes('Delete'));
+    assert.deepEqual([query(page).get('q'), query(page).get('role'), query(page).get('size')], ['trash', null, '32']);
+  },
+
+  async sizes(browser) {
+    for (const view of [DESKTOP, PHONE]) {
+      const page = await open(browser, '/', {view});
+      if (view === PHONE) await page.click('#open-look');
+      for (const [i, size] of [16, 20, 32, 40, 48, 60, 64, 80].entries()) {
+        await page.fill('#size', String(i));
+        await page.$eval('#grid', g => g.scrollIntoView());
+        await page.waitForFunction(s => document.querySelector('#grid .cell svg')?.getAttribute('width') === String(s), size);
+        const [box, cell, apart, wide] = await page.evaluate(() => {
+          const cells = [...document.querySelectorAll('#grid .gr:first-child .cell')], c = cells[0].getBoundingClientRect();
+          return [cells[0].querySelector('svg').getAttribute('viewBox'), Math.min(c.width, c.height), cells[1].getBoundingClientRect().left - c.right, document.documentElement.scrollWidth - innerWidth];
+        });
+        const drawn = size % 20 ? 16 : 20;
+        assert.equal(box, `0 0 ${drawn} ${drawn}`);
+        assert.equal(size % drawn, 0);
+        assert.ok(cell >= size + 8 && apart > -.1 && wide <= 0, `${size} in ${cell}, ${apart} apart, ${wide} too wide`);
+        const says = await page.textContent('#size-says');
+        assert.match(says, new RegExp(`The ${drawn} px drawing`));
+      }
+    }
+  },
+
+  async colours(browser) {
+    const page = await open(browser, '/?q=ringer&style=accent&symbol=Ringer');
+    await chosen(page, 'Ringer');
+    const seen = () => page.evaluate(() => ['#grid .cell', '.px'].flatMap(w => [getComputedStyle(document.querySelector(w + ' svg')).color, getComputedStyle(document.querySelector(w + ' svg [data-layer=accent]')).fill, getComputedStyle(document.querySelector(w + ' svg [data-layer=accent]')).stroke]));
+    const plain = await seen();
+    await page.fill('#colour', '#ff0000'); await page.fill('#accent', '#00ff00'); await settled(page);
+    const dyed = await seen();
+    assert.ok(dyed[0] === 'rgb(255, 0, 0)' && dyed[3] === 'rgb(255, 0, 0)' && dyed.slice(1, 3).includes('rgb(0, 255, 0)') && dyed.slice(4).includes('rgb(0, 255, 0)'), dyed);
+    await page.waitForFunction(() => { const c = document.querySelector('.px canvas'), d = c?.getContext('2d').getImageData(0, 0, c.width, c.height).data; return d && [...Array(d.length / 4).keys()].some(i => d[4 * i] > 250 && !d[4 * i + 1] && d[4 * i + 3] > 250) && [...Array(d.length / 4).keys()].some(i => d[4 * i + 1] > 250 && !d[4 * i]); });
+    assert.deepEqual([query(page).get('colour'), query(page).get('accent')], ['ff0000', '00ff00']);
+    await page.click('#reset'); await settled(page);
+    assert.deepEqual(await seen(), plain);
+    assert.equal(await page.isVisible('#reset'), false);
+  },
+
+  async direction(browser) {
+    const turns = symbols.find(s => s.mirror).name, stays = symbols.find(s => !s.mirror).name;
+    for (const [name, flips] of [[turns, true], [stays, false]]) {
+      const page = await open(browser, `/?dir=rtl&q=${name}&symbol=${name}`);
+      await chosen(page, name);
+      const how = await page.evaluate(n => [`#grid .cell[aria-label="${n}"] svg`, '.symbol .px canvas', '.symbol .true svg'].map(w => getComputedStyle(document.querySelector(w)).transform), name).catch(() => null)
+        ?? await page.waitForSelector('.px canvas').then(() => page.evaluate(n => [`#grid .cell[aria-label="${n}"] svg`, '.symbol .px canvas', '.symbol .true svg'].map(w => getComputedStyle(document.querySelector(w)).transform), name));
+      assert.deepEqual(how, Array(3).fill(flips ? 'matrix(-1, 0, 0, 1, 0, 0)' : 'none'), name);
+      await pick(page, 'dir', 'ltr');
+      assert.equal(await page.$eval('.symbol .true svg', s => getComputedStyle(s).transform), 'none');
+    }
+  },
+
+  /* What the site shows, in pixels, against the SDK's own file drawn by the same browser. */
+  async pixels(browser) {
+    const some = [];
+    for (const part of [s => s.codepoint, s => !s.codepoint]) for (const style of ['regular', 'filled', 'accent']) for (const size of [16, 20]) {
+      const fit = symbols.filter(s => part(s) && s.styles.includes(style)), masked = fit.filter(s => file(s, style, size).includes('<mask')), turned = fit.filter(s => s.mirror);
+      for (const from of [fit, masked, turned]) if (from.length) some.push([from[Math.floor(from.length / 3)], style, size], [from[from.length - 1], style, size]);
+    }
+    some.push([symbols.find(s => s.name === 'Save'), 'regular', 16]);
+    const page = await open(browser, '/icons/Save/', {ready: false});
+    for (const [s, style, size] of some) {
+      const [same, ink] = await page.evaluate(async ({name, style, size, svg}) => {
+        const doc = new DOMParser().parseFromString(await (await fetch(`/icons/${name}/`)).text(), 'text/html');
+        const article = document.adoptNode(doc.querySelector('.symbol')), label = article.querySelector(`.styles input[value=${style}]`).closest('label');
+        document.querySelector('.symbol').replaceWith(article);
+        const {pixels} = await import(document.querySelector('script[type=module]').src);
+        const mine = (await pixels(label.querySelectorAll('svg')[size === 16 ? 0 : 1], size)).getContext('2d').getImageData(0, 0, size, size).data;
+        const ink = getComputedStyle(article.querySelector('.true')).color, second = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim();
+        const xml = new DOMParser().parseFromString(svg, 'image/svg+xml');
+        xml.querySelectorAll('[data-layer=accent]').forEach(e => ['stroke', 'fill'].forEach(k => e.getAttribute(k) === 'currentColor' && e.setAttribute(k, second)));
+        xml.documentElement.setAttribute('color', ink);
+        const image = new Image(), canvas = Object.assign(document.createElement('canvas'), {width: size, height: size});
+        image.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(xml));
+        await image.decode();
+        canvas.getContext('2d').drawImage(image, 0, 0);
+        const theirs = canvas.getContext('2d').getImageData(0, 0, size, size).data;
+        return [theirs.every((v, i) => Math.abs(v - mine[i]) <= 1), theirs.some((v, i) => i % 4 === 3 && v > 100)];
+      }, {name: s.name, style, size, svg: file(s, style, size)});
+      assert.ok(ink && same, `${s.name}, ${style}, ${size}: ${ink ? 'other pixels' : 'nothing drawn'}`);
+    }
+  },
+
+  async panelIsThePage(browser) {
+    const read = root => { const a = document.querySelector(root + ' .symbol').cloneNode(true); a.querySelector('h1,.h1').remove(); a.querySelectorAll('canvas').forEach(c => c.remove()); a.querySelectorAll('.px').forEach(p => p.classList.remove('drawn')); return a.innerHTML; };
+    const plain = symbols.find(s => !s.codepoint && s.styles.length === 1).name;
+    for (const name of ['Save', 'ActionCenter', plain]) {
+      const panel = await open(browser, `/?symbol=${name}`), page = await open(browser, `/icons/${name}/`, {ready: false});
+      await chosen(panel, name);
+      for (const p of [panel, page]) await p.waitForFunction(() => document.querySelectorAll('.px.drawn').length === 2);
+      assert.equal(await panel.evaluate(read, '#panel'), await page.evaluate(read, 'main'));
+      const s = symbols.find(s => s.name === name), text = await page.innerText('.facts');
+      assert.match(text, s.codepoint ? new RegExp(`Code point\\s+U\\${s.codepoint.slice(1)}`) : /Code point\s+None/);
+      assert.match(text, s.mirror ? /Right to left\s+Flips/ : /Right to left\s+Stays/);
+      assert.equal(await page.locator('.styles label').count(), s.styles.length);
+      assert.ok(await page.locator('.few .cell').count() <= 12);
+      /* The outline, and another style shown large. */
+      await page.click('.view label:has-text("Outline")');
+      assert.equal(await page.$eval('.px svg', e => getComputedStyle(e).visibility), 'visible');
+      if (s.styles.includes('filled')) {
+        const was = await page.$eval('.px svg', e => e.innerHTML);
+        await page.click('.styles label:has-text("Filled")');
+        assert.notEqual(await page.$eval('.px svg', e => e.innerHTML), was);
+      }
+    }
+  },
+
+  /* Whatever stands in the address is text or nothing. */
+  async foreignAddress(browser) {
+    const bad = '"><zzqxj/zzqxj="zzqxj">\'{{zzqxj}}', markup = '<img src=x onerror=window.hit=1>';
+    for (const path of [`/?q=${encodeURIComponent(markup)}&size=40`, `/?symbol=${encodeURIComponent('../../' + markup)}&role=__proto__&style=toString&size=17&colour=${encodeURIComponent('red;}')}&dir=up&font=maybe`, '/?q=%E0%A4%A&size=%00', `/?q=${'a'.repeat(5000)}`, '/?symbol=constructor&size=64&q=%u0041']) {
+      const page = await open(browser, path);
+      assert.equal(await page.evaluate(() => window.hit), undefined);
+      assert.equal(await page.locator('main img, main zzqxj').count(), 0);
+      assert.deepEqual(page.faults, []);
+      assert.equal(await page.isVisible('#panel'), false);
+      await page.fill('#q', 'save');
+      assert.equal((await names(page))[0], 'Save');
+    }
+    const page = await open(browser, `/?q=${encodeURIComponent(bad)}`);
+    assert.ok((await page.textContent('#none h2')).includes(bad));
+    const kept = await open(browser, '/?q=save&size=64&role=nowhere');
+    assert.deepEqual([await kept.inputValue('#q'), await kept.textContent('#size-now'), await kept.$eval('input[name=role]:checked', i => i.value)], ['save', '64 px', '']);
+  },
+
+  async lostConnection(browser) {
+    for (const [what, how] of [['**/data/symbols.json*', r => r.abort()], ['**/data/regular-20.json*', r => r.fulfill({status: 200, contentType: 'application/json', body: '{"batch":"x","draw'})], ['**/data/words.json*', r => r.fulfill({status: 503, body: ''})]]) {
+      const page = await open(browser, '/', {ready: false, before: p => p.route(what, how)});
+      await page.waitForSelector('#none button');
+      assert.match(await page.textContent('#none'), /could not be loaded/);
+      assert.ok(await page.isVisible('a[href="/icons/"]'));
+      await page.unroute(what);
+      await page.click('#none button:has-text("Try again")');
+      await page.waitForSelector('[data-ready]', {state: 'attached'});
+      const all = await names(page);
+      assert.ok(all.length > 50 && new Set(all).size === all.length);
+    }
+    const page = await open(browser);
+    await page.route('**/data/filled-*', r => r.abort()); await page.route('**/icons/**', r => r.abort());
+    await page.click('#grid .cell[aria-label=Save]');
+    await page.waitForSelector('#panel button:has-text("Try again")');
+    await page.unroute('**/icons/**');
+    await page.click('#panel button:has-text("Try again")');
+    await page.waitForSelector('#panel .pixels');
+    await pick(page, 'style', 'filled');
+    await page.waitForSelector('#none button');
+    await page.unroute('**/data/filled-*');
+    await page.click('#none button');
+    await page.waitForFunction(() => !document.querySelector('#grid').hidden);
+  },
+
+  /* The site was published anew while the page was open: no old names over new drawings. */
+  async newBatch(browser) {
+    const page = await open(browser);
+    let other = true;
+    await page.route('**/data/filled-20*', async r => { const reply = await r.fetch(), data = await reply.json(); if (other) data.batch = 'newer'; r.fulfill({response: reply, json: data}); });
+    await pick(page, 'style', 'filled');
+    await page.waitForSelector('#none button:has-text("Try again")');
+    assert.match(await page.textContent('#none'), /new symbols since/);
+    other = false;
+    await Promise.all([page.waitForEvent('load'), page.click('#none button:has-text("Try again")')]);
+    await page.waitForSelector('[data-ready]', {state: 'attached'});
+    assert.equal(query(page).get('style'), 'filled');
+  },
+
+  async withoutScripts(browser) {
+    const page = await open(browser, '/', {ready: false, javaScriptEnabled: false});
+    assert.equal(await page.locator('#grid .cell:visible').count(), 160);
+    for (const what of ['#q', '#look', '#theme']) assert.equal(await page.isVisible(what), false, what);
+    await page.click('a[href="/icons/"]');
+    const links = await page.$$eval('.all a', all => all.map(a => a.getAttribute('href')));
+    assert.deepEqual(links.sort(), symbols.map(s => `/icons/${s.name}/`).sort());
+    await page.click('.all a[href="/icons/Save/"]');
+    assert.equal(await page.textContent('h1'), 'Save');
+    assert.equal(await page.locator('.px svg:visible').count(), 2);
+    const broken = await open(browser, '/', {ready: false, before: p => p.route('**/app.js*', r => r.abort())});
+    await broken.waitForSelector('[data-broken]', {state: 'attached'});
+    assert.equal(await broken.isVisible('#q'), false);
+    assert.ok(await broken.isVisible('#grid .cell'));
+  },
+
+  async keys(browser) {
+    const page = await open(browser), at = () => page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? document.activeElement.id);
+    const press = async (...keys) => { for (const k of keys) { await page.keyboard.press(k); await settled(page); } };
+    const columns = +await page.getAttribute('#grid', 'aria-colcount'), name = i => symbols[i].name;
+    await press('/'); assert.equal(await at(), 'q');
+    await press('ArrowDown'); assert.equal(await at(), name(0));
+    await press('ArrowRight', 'ArrowRight', 'ArrowLeft'); assert.equal(await at(), name(1));
+    await press('ArrowDown'); assert.equal(await at(), name(1 + columns));
+    await press('Home'); assert.equal(await at(), name(columns));
+    await press('End'); assert.equal(await at(), name(2 * columns - 1));
+    for (let i = 0; i < 6; i++) await press('PageDown');
+    const here = await at(), now = symbols.findIndex(s => s.name === here);
+    assert.ok(now > 25 * columns && now % columns === columns - 1, `${here}, ${now}`);
+    assert.ok(await page.evaluate(() => { const b = document.activeElement.getBoundingClientRect(); return b.top >= 69 && b.bottom <= innerHeight; }));
+    await press('Enter'); await chosen(page, here); assert.equal(await at(), 'chosen');
+    await press('Tab'); await press('Escape');
+    await page.waitForFunction(() => document.querySelector('#panel').hidden);
+    assert.equal(await at(), here);
+    await press('PageUp'); assert.notEqual(await at(), here);
+    await press('Control+k'); assert.equal(await at(), 'q');
+    await page.keyboard.type('ringer'); await settled(page); assert.equal(await page.inputValue('#q'), 'ringer');
+    await press('Enter'); await chosen(page, 'Ringer'); await press('Escape'); assert.equal(await at(), 'Ringer');
+    await press('ArrowUp'); assert.equal(await at(), 'q');
+    await press('Escape'); assert.equal(await page.inputValue('#q'), '');
+    assert.equal(await page.locator('#grid .cell[tabindex="0"]').count(), 1);
+  },
+
+  async touch(browser) {
+    const page = await open(browser, '/', {view: PHONE, hasTouch: true, isMobile: browser.browserType().name() !== 'firefox'});
+    await page.tap('#open-look'); await page.tap('.roles label:has-text("Time")'); await page.tap('#open-look');
+    assert.equal(await page.isVisible('#look'), false);
+    const want = symbols.filter(s => s.role === 'time');
+    assert.equal(await count(page), `${want.length} of ${symbols.length.toLocaleString('en')} symbols`);
+    await page.tap(`#grid .cell[aria-label="${want[1].name}"]`); await chosen(page, want[1].name);
+    await page.tap('#next'); await chosen(page, want[2].name);
+    await page.tap('#back'); await page.tap('#back'); await chosen(page, want[0].name);
+    assert.ok(await page.isDisabled('#back'));
+    await page.tap('#close');
+    assert.equal(await page.isVisible('#panel'), false);
+    const small = await page.$$eval('button, .seg label, .roles label, .cell', all => all.filter(e => e.offsetParent && (e.offsetWidth < 24 || e.offsetHeight < 24)).map(e => e.outerHTML.slice(0, 80)));
+    assert.deepEqual(small, []);
+  },
+
+  async history(browser) {
+    const page = await open(browser, '/?q=calendar&size=32');
+    await page.click('#grid .cell[aria-label=Calendar]'); await chosen(page, 'Calendar');
+    const link = page.url();
+    await page.locator('#panel .few .cell').first().click();
+    await page.waitForFunction(() => document.querySelector('#chosen').textContent !== 'Calendar');
+    const other = await page.textContent('#chosen');
+    await page.goBack(); await chosen(page, 'Calendar');
+    await page.goBack(); await page.waitForFunction(() => document.querySelector('#panel').hidden);
+    assert.equal(await page.inputValue('#q'), 'calendar');
+    await page.goForward(); await chosen(page, 'Calendar');
+    await page.goForward(); await chosen(page, other);
+    await page.goto(link); await chosen(page, 'Calendar');
+    assert.deepEqual([await page.inputValue('#q'), await page.textContent('#size-now')], ['calendar', '32 px']);
+    await page.reload(); await chosen(page, 'Calendar');
+    /* A filter that leaves the open symbol out keeps the panel, without a way on from it. */
+    await pick(page, 'role', 'devices'); await settled(page);
+    assert.ok(await page.isVisible('#panel') && await page.isDisabled('#back') && await page.isDisabled('#next'));
+  },
+
+  async theme(browser) {
+    const page = await open(browser, '/?symbol=Save', {colorScheme: 'dark'}), ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const dark = await ground();
+    assert.equal(dark, 'rgb(10, 15, 28)');
+    await page.click('#theme');
+    assert.equal(await ground(), 'rgb(245, 248, 253)');
+    assert.equal(await page.inputValue('#colour'), '#0b1830');
+    await page.goto(site.address + '/icons/Save/');
+    assert.equal(await ground(), 'rgb(245, 248, 253)');
+    await page.click('#theme');
+    assert.equal(await ground(), dark);
+    const links = await page.$$eval('.links a', all => all.map(a => a.href));
+    assert.deepEqual(links, ['https://impossibleos.co/', 'https://sdk.impossibleos.co/', 'https://rizonesoft.github.io/ImpossibleBrand/', 'https://fonts.impossibleos.co/', 'https://github.com/rizonesoft/Iodine']);
+    const away = [];
+    page.on('request', r => { if (!r.url().startsWith(site.address) && !r.url().startsWith('data:')) away.push(r.url()); });
+    await page.goto(site.address + '/?symbol=Save'); await chosen(page, 'Save');
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(await page.evaluate(() => document.fonts.check('700 20px "Plus Jakarta Sans"') && document.fonts.check('14px Inter')));
+    assert.deepEqual(away, []);
+  },
+
+  async layouts(browser) {
+    for (const [view, how] of [[DESKTOP, 'beside'], [TABLET, 'over'], [PHONE, 'sheet']]) {
+      const page = await open(browser, '/', {view});
+      const width = () => page.$eval('#grid', g => g.clientWidth), wide = await width();
+      await page.click('#grid .cell[aria-label=Folder]'); await chosen(page, 'Folder');
+      await page.waitForFunction(() => document.querySelectorAll('.px.drawn').length === 2);
+      await sleep(250);
+      const box = await page.$eval('#panel', p => { const b = p.getBoundingClientRect(); return {left: b.left, right: b.right, top: b.top, bottom: b.bottom, scrolls: p.scrollHeight > p.clientHeight}; });
+      if (how === 'beside') assert.ok(await width() < wide - 300 && box.right <= view.width);
+      else assert.equal(await width(), wide);
+      if (how === 'sheet') assert.ok(box.left === 0 && box.right === view.width && Math.round(box.bottom) === view.height && box.bottom - box.top <= view.height * .8 + 1 && box.scrolls, JSON.stringify(box));
+      const grid = await page.evaluate(() => [...document.querySelectorAll('.px')].map(p => p.clientWidth / +p.dataset.n));
+      assert.ok(grid.every(Number.isInteger), `a pixel is ${grid} wide`);
+      await page.evaluate(() => scrollTo(0, 2500)); await settled(page);
+      assert.ok(await page.evaluate(() => document.elementFromPoint(150, innerWidth < 800 ? 30 : 110)?.closest('.bar,.side')));
+      await page.click('#close');
+      assert.equal(await width(), wide);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    const still = await open(browser, '/?symbol=Save', {view: PHONE, reducedMotion: 'reduce'});
+    assert.equal(await still.$eval('#panel', p => getComputedStyle(p).animationName), 'none');
+  },
+
+  async axe(browser) {
+    const faults = async page => { await page.evaluate(axe.source); return page.evaluate(async () => (await window.axe.run(document, {resultTypes: ['violations']})).violations.map(v => `${v.id}: ${v.nodes.slice(0, 3).map(n => n.target).join(' | ')}`)); };
+    for (const colorScheme of ['light', 'dark']) await Promise.all([DESKTOP, PHONE].flatMap(view => ['/', '/?symbol=Save&q=save', '/?q=xqzw', '/icons/Save/', '/icons/', '/404.html'].map(async path => {
+      const page = await open(browser, path, {view, colorScheme, ready: path.startsWith('/?') || path === '/', reducedMotion: 'reduce'});
+      if (path.includes('symbol=')) await chosen(page, 'Save');
+      else if (view === PHONE && path === '/') await page.click('#open-look');
+      assert.deepEqual(await faults(page), [], `${path} ${view.width} ${colorScheme}`);
+      await page.context().close();
+    })));
+    const page = await open(browser, '/icons/Save/', {ready: false});
+    await page.$eval('main', m => m.insertAdjacentHTML('beforeend', '<button></button><p style="color:#ccc;background:#fff">pale</p>'));
+    assert.equal((await faults(page)).length, 2);
+    /* What a screen reader is told. */
+    const grid = await open(browser);
+    assert.deepEqual(await grid.$eval('#grid', g => [g.getAttribute('role'), g.getAttribute('aria-label'), g.querySelector('.gr').getAttribute('role'), g.querySelector('.gr>*').getAttribute('role'), g.getAttribute('aria-rowcount') * g.getAttribute('aria-colcount') >= 2000]), ['grid', 'Symbols', 'row', 'gridcell', true]);
+    assert.equal(await grid.getAttribute('#count', 'role'), 'status');
+  },
+};
+checks.firstPicture.alone = true;  /* it measures time as it passes */
+for (const name of ['search', 'pixels', 'filters', 'colours', 'direction', 'keys', 'touch', 'history', 'theme', 'layouts']) checks[name].every = true;
+
+const file = (s, style, size) => {
+  const own = `${style}/${s.name}${size === 20 ? '.20' : ''}.svg`;
+  try { return readFileSync(join(source, own), 'utf8'); } catch { return readFileSync(join(source, 'more', own), 'utf8'); }
+};
+const wanted = (process.env.CHECK_BROWSERS ?? 'chromium,firefox,webkit').split(','), work = [];
+const launched = Object.fromEntries(await Promise.all(wanted.map(async n => [n, await browsers[n].launch()])));
+for (const n of wanted) for (const [name, check] of Object.entries(checks)) if (name.includes(only) && (n === 'chromium' || check.every)) work.push([n, name, check]);
+let failed = 0;
+async function one([n, name, check]) {
+  const from = Date.now(), made = [];
+  const watched = {newContext: async o => { const c = await launched[n].newContext(o); made.push(c); return c; }, browserType: () => launched[n].browserType()};
+  try { await check(watched); console.log(`ok ${n} ${name} ${Date.now() - from} ms`); }
+  catch (error) { failed++; console.log(`FAILED ${n} ${name}\n${String(error.stack).slice(0, 1500)}`); }
+  await Promise.all(made.map(c => c.close().catch(() => 0)));
+}
+const together = work.filter(w => !w[2].alone);
+await Promise.all([0, 1, 2, 3].map(async () => { while (together.length) await one(together.shift()); }));
+for (const w of work.filter(w => w[2].alone)) await one(w);
+await Promise.all(Object.values(launched).map(b => b.close()));
+site.close();
+console.log(failed ? `${failed} failed` : `all ${work.length} passed`);
+process.exitCode = failed ? 1 : 0;
