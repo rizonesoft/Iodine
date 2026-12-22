@@ -56,7 +56,11 @@ const near = (a, b, what) => {
   assert.ok(ink > 100 && most <= 3 && a.length === b.length, `${what}: ${ink > 100 ? `off by ${Math.round(most)}` : 'nothing drawn'}`);
 };
 
+/* Chromium drops the eleventh file of a page without a word when each came within a second of the last. No person is that quick, this is. */
+const burst = new Map();
 const taken = async (page, press, about) => {
+  burst.set(page, (burst.get(page) ?? 0) + 1);
+  if (burst.get(page) % 9 === 0) await page.waitForTimeout(1200);
   const own = String(++count).padStart(3, '0'), [file] = await Promise.all([page.waitForEvent('download'), page.click(press)]).catch(async e => { throw new Error(`${JSON.stringify(about)}: the page says ${JSON.stringify(await page.locator('.told').allTextContents())}; ${e.message.slice(0, 90)}`); }), name = `${own}-${file.suggestedFilename()}`;
   await file.saveAs(join(out, name));
   made.push({file: name, ...about});

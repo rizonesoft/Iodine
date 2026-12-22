@@ -202,9 +202,12 @@ export function take(article, ask, tint) {
     const now = ask?.() ?? {}, pick = key => at[key + '-on']?.checked ? at[key].value : '';
     return {size: +at.size.value, colour: own ? pick('colour') : now.colour, accent: own ? pick('accent') : now.accent, rtl: now.rtl, back: at.as.value === 'png' ? pick('back') : ''};
   };
-  /* What will be copied or saved: always made anew from what the page shows. */
-  const make = async () => {
+  /* What is asked for now, whatever is chosen while it is made: always anew from what the page shows. */
+  const job = () => {
     const d = read(), l = look(), kind = at.as.value;
+    return {kind, turn, said: `${KINDS[kind].label} of ${facts.name}`, name: file(d, kind, l), make: () => made(d, l, kind)};
+  };
+  const made = async (d, l, kind) => {
     if (kind === 'png') return png(d, l);
     if (kind === 'ico') return ico(d, l);
     if (kind === 'raw') {
@@ -238,13 +241,13 @@ export function take(article, ask, tint) {
       hint.innerHTML = `The Regular drawing, ${'U+' + d.code}, from <a href="${facts.font}">the Iodine font</a>.`;
     }
     try {
-      const content = await make();
+      const content = await job().make();
       if (mine !== turn) return;
       if (content instanceof Blob) {
         const shown = new Image();
         shown.alt = `${d.name}, as it will be saved`;
-        const made = shown.src = URL.createObjectURL(content);
-        shown.onload = shown.onerror = () => URL.revokeObjectURL(made);
+        const address = shown.src = URL.createObjectURL(content);
+        shown.onload = shown.onerror = () => URL.revokeObjectURL(address);
         if (kind === 'png') shown.width = shown.height = Math.min(l.size, 128); else shown.width = shown.height = 48;
         see.replaceChildren(shown);
       } else {
@@ -254,39 +257,40 @@ export function take(article, ask, tint) {
         text.className = kind === 'character' ? 'glyph' : KINDS[kind].wide ? 'wide' : '';
         see.replaceChildren(text);
       }
-    } catch (e) { if (mine === turn) lost(show, e); }
+    } catch (e) { if (mine === turn) lost(kind, e); }
   };
-  const lost = (again, e) => {
+  const lost = (kind, e, again) => {
     const other = e.message === 'renewed';
-    const button = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: other ? 'Load the page again' : 'Try again', onclick: () => { if (other) return location.reload(); told(''); again(); }});
+    const button = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: other ? 'Load the page again' : 'Try again', onclick: () => { if (other) return location.reload(); told(''); show(); again?.click(); }});
     see.replaceChildren(button);
-    told(other ? 'The site has a new drawing of this symbol since the page was opened.' : at.as.value === 'raw' ? 'The file could not be loaded.' : 'The picture could not be made.', true);
+    told(other ? 'The site has a new drawing of this symbol since the page was opened.' : kind === 'raw' ? 'The file could not be loaded.' : 'The picture could not be made.', true);
   };
-  const what = () => `${KINDS[at.as.value].label} of ${facts.name}`;
+  /* It did not come. Where something else is chosen by now, its preview stays and the words say what is missing. */
+  const missed = (asked, e, again) => asked.turn === turn ? lost(asked.kind, e, again) : told(`Not made: ${asked.said}. Choose it again to try once more.`, true);
   at.copy.onclick = async () => {
-    const said = what(); /* of the kind that was asked for, also when another is chosen meanwhile */
-    if (at.as.value !== 'png') {
+    const asked = job();
+    if (asked.kind !== 'png') {
       let text;
-      try { text = await make(); } catch (e) { return lost(() => at.copy.click(), e); }
-      return copyText(text, refused, told, said);
+      try { text = await asked.make(); } catch (e) { return missed(asked, e, at.copy); }
+      return copyText(text, refused, told, asked.said);
     }
     /* The picture is made while the clipboard waits: Safari takes it only within the press of the button. */
     let failed;
     try {
-      await navigator.clipboard.write([new ClipboardItem({'image/png': make().catch(e => { failed = e; throw e; })})]);
-      told(`Copied: ${said}`);
+      await navigator.clipboard.write([new ClipboardItem({'image/png': asked.make().catch(e => { failed = e; throw e; })})]);
+      told(`Copied: ${asked.said}`);
     } catch {
-      if (failed) return lost(show, failed);
+      if (failed) return missed(asked, failed, at.copy);
       told('The browser did not take the picture. Save it instead.', true);
       at.save.focus();
     }
   };
   at.save.onclick = async () => {
-    const name = file(read(), at.as.value, look());
+    const asked = job();
     let content;
-    try { content = await make(); } catch (e) { return lost(show, e); }
-    hand(name, content);
-    told(`Handed to the browser: ${name}`);
+    try { content = await asked.make(); } catch (e) { return missed(asked, e, at.save); }
+    hand(asked.name, content);
+    told(`Handed to the browser: ${asked.name}`);
   };
   form.onsubmit = e => e.preventDefault();
   form.onchange = e => {

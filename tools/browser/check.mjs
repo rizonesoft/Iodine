@@ -142,7 +142,8 @@ const checks = {
     }
   },
 
-  /* From the key to the grid that answers it: five times each, and each time counts. */
+  /* From the key to the grid that answers it: five times each, each counts, and nothing is taken off.
+     GitHub's machine does this alone, so there it decides. A desktop at work on other things cannot tell. */
   async answersQuickly(browser) {
     const page = await open(browser), work = await worker(page), say = all => all.map(Math.round);
     await page.evaluate(() => {
@@ -159,7 +160,10 @@ const checks = {
         times.push(await page.evaluate(() => window.took)); waits.push(work.waited);
       }
       if (process.env.CHECK_TIMES) console.log(text, say(times), say(waits));
-      assert.ok(times.every((t, i) => t - waits[i] <= 50), `${text}: ${say(times)} ms, of which it waited ${say(waits)} for the processor`);
+      if (times.every(t => t <= 50)) continue;
+      const said = `${text}: ${say(times)} ms, of which it waited ${say(waits)} for the processor`;
+      if (process.env.CI || times.some((t, i) => t - waits[i] > 50)) assert.fail(said);
+      return console.log(`NOT MEASURED, this computer is busy: ${said}`);
     }
   },
 
@@ -635,6 +639,24 @@ const checks = {
     await late.selectOption('#panel [name=as]', 'react'); go();
     await late.waitForFunction(() => /Copied/.test(document.querySelector('#panel .told').textContent));
     assert.equal(await late.textContent('#panel .told'), 'Copied: SVG as drawn of Save');
+    /* When such a file does not come, what is chosen by now stays, and the words name what is missing. */
+    for (const act of ['copy', 'save']) {
+      await late.unroute('**/svg/**'); await late.selectOption('#panel [name=as]', 'raw'); await late.waitForSelector('#panel .see pre');
+      let stop; await late.route('**/svg/**', async r => { await new Promise(done => { stop = done; }); await r.abort(); });
+      await late.click(`#panel [name=${act}]`); while (!stop) await sleep(20);
+      await late.selectOption('#panel [name=as]', 'react'); await late.waitForFunction(() => /SaveIcon/.test(document.querySelector('#panel pre')?.textContent)); stop();
+      await late.waitForFunction(() => /Not made: SVG as drawn of Save/.test(document.querySelector('#panel .told').textContent));
+      assert.match(await late.textContent('#panel .see pre'), /SaveIcon/);
+      /* Still chosen, it is offered again, and that does what was asked for. */
+      await late.unroute('**/svg/**'); await late.selectOption('#panel [name=as]', 'raw'); await late.waitForSelector('#panel .see pre');
+      await late.route('**/svg/**', r => r.abort()); await late.click(`#panel [name=${act}]`);
+      await late.waitForSelector('#panel .see button'); await late.unroute('**/svg/**');
+      const saved = act === 'save' && late.waitForEvent('download');
+      await late.click('#panel .see button');
+      if (act === 'save') assert.equal((await saved).suggestedFilename(), 'Save.20.svg');
+      else await late.waitForFunction(() => document.querySelector('#panel .told').textContent === 'Copied: SVG as drawn of Save');
+      await late.waitForSelector('#panel .see pre');
+    }
     /* A file that is no longer the drawing on the page is not given for it. */
     await late.unroute('**/svg/**');
     await late.route('**/svg/**', async r => { const reply = await r.fetch(); await r.fulfill({response: reply, body: (await reply.text()).replace('1.5', '2.5')}); });
