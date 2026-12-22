@@ -55,7 +55,7 @@ Settings, one row each:
 
 - **Size**: 16, 20, 32, 40, 48, 60, 64, 80. 20, 40, 60 and 80 use the 20 pixel drawing, the others the 16 pixel one, always a whole number of times. The text under it says which: "The 20 px drawing, twice as large". At first 40.
 - **Style**: Regular, Filled, Accent. Shows the symbols that have the style.
-- **Colour** and **Accent colour**: colour fields, with "Reset" when changed. At first the theme's text and accent.
+- **Colour** and **Accent colour**: a row each, label at the start and the colour field at the end, the two fields under each other whatever the labels do; colour fields, with "Reset" when changed. At first the theme's text and accent.
 - **Direction**: left to right, right to left. Right to left turns the symbols that flip.
 - **Names**: hidden, shown. At first hidden.
 - **In the font**: all, in Iodine, not in Iodine.

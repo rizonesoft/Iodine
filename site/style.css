@@ -1,7 +1,7 @@
 /* The look is written down in design/SPEC.md. Colours stand here and nowhere else. */
 :root{--bg:#f5f8fd;--bg2:#e9f0fa;--card:#fff;--ink:#0b1830;--ink2:#3b4d69;--mut:#5a6b85;--line:#d3dfee;--field:#7a8aa3;--acc:#0a5fc4;--acc-ink:#fff;--lit:#d6ebff;--shade:#02102a40;--panel:380px;
 --disp:"Plus Jakarta Sans",Inter,system-ui,sans-serif;--body:Inter,"Segoe UI",system-ui,sans-serif;--mono:ui-monospace,"Cascadia Code",Consolas,monospace;color-scheme:light}
-:root{--t13:13px;--t14:14px;--t16:16px;--t20:20px;--t32:32px;--t-nav:.9rem;--s2:2px;--s3:3px;--s4:4px;--s5:5px;--s6:6px;--s8:8px;--s9:9px;--s10:10px;--s12:12px;--s14:14px;--s16:16px;--s18:18px;--s20:20px;--s24:24px;--s26:26px;--s28:28px;--s32:32px;--s40:40px;--s42:42px;--s44:44px;--s64:64px;--s120:120px;--s150:150px;}
+:root{--t13:13px;--t14:14px;--t16:16px;--t20:20px;--t32:32px;--t-nav:.9rem;--s2:2px;--hair:1px;--s3:3px;--s4:4px;--s5:5px;--s6:6px;--s8:8px;--s9:9px;--s10:10px;--s12:12px;--s14:14px;--s16:16px;--s18:18px;--s20:20px;--s24:24px;--s26:26px;--s28:28px;--s32:32px;--s40:40px;--s42:42px;--s44:44px;--s64:64px;--s120:120px;--s150:150px;}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0a0f1c;--bg2:#0e1628;--card:#141e33;--ink:#eef4ff;--ink2:#b4c3da;--mut:#93a4bf;--line:#243249;--field:#64769a;--acc:#5fcdff;--acc-ink:#00131f;--lit:#12365a;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#0a0f1c;--bg2:#0e1628;--card:#141e33;--ink:#eef4ff;--ink2:#b4c3da;--mut:#93a4bf;--line:#243249;--field:#64769a;--acc:#5fcdff;--acc-ink:#00131f;--lit:#12365a;color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -31,16 +31,18 @@ button,input,select{font:inherit;color:inherit}
 .shell{display:grid;grid-template-columns:240px minmax(0,1fr);align-items:start}
 .side{position:sticky;top:69px;height:calc(100vh - 69px);height:calc(100dvh - 69px);overflow:auto;padding:var(--s20) var(--s20) var(--s32) var(--s24);border-right:1px solid var(--line)}
 .side h2{margin:0 0 var(--s10)}.side h2:not(:first-child){margin-top:var(--s26);padding-top:var(--s20);border-top:1px solid var(--line)}
-.row{margin-bottom:var(--s16)}.row>label,.name{display:flex;justify-content:space-between;color:var(--ink2);margin-bottom:var(--s5)}.row .hint{color:var(--mut);font-size:var(--t13);margin:var(--s3) 0 0}
+.row{margin-bottom:var(--s16)}.row>label,.name{display:flex;justify-content:space-between;gap:var(--s12);color:var(--ink2);margin-bottom:var(--s5)}.row .hint{color:var(--mut);font-size:var(--t13);margin:var(--s3) 0 0}
 input[type=range]{width:100%;margin:0;accent-color:var(--acc);height:24px}
-.seg{display:flex;border:1px solid var(--line);border-bottom-color:var(--field);border-radius:var(--s5);background:var(--card);overflow:hidden}
-.seg label{flex:1;display:grid;place-items:center;min-height:32px;padding:0 var(--s4);cursor:pointer;color:var(--ink2);text-align:center;font-size:var(--t13)}
-.seg label+label{border-left:1px solid var(--line)}.seg label:hover{background:var(--bg2)}
+/* The lines between the choices are the ground showing through: a choice too wide for its share goes to a line of its own. */
+.seg{display:flex;flex-wrap:wrap;gap:var(--hair);border:1px solid var(--line);border-bottom-color:var(--field);border-radius:var(--s5);background:var(--line);overflow:hidden}
+.seg label{flex:1 1 30%;min-width:min-content;background:var(--card);display:grid;place-items:center;min-height:32px;padding:0 var(--s4);cursor:pointer;color:var(--ink2);text-align:center;font-size:var(--t13)}
+.seg label:hover{background:var(--bg2)}
 .seg input{position:absolute;opacity:0;pointer-events:none}.seg label:has(:checked){background:var(--acc);color:var(--acc-ink);font-weight:600}
 .seg label:has(:focus-visible){outline:2px solid var(--acc);outline-offset:-4px;outline-color:var(--ink)}.seg label:has(:checked:focus-visible){outline-color:var(--acc-ink)}
-.colours{display:grid;grid-template-columns:1fr 1fr;gap:var(--s12)}.colour input{display:block;width:100%;height:32px;padding:var(--s3);border:1px solid var(--line);border-bottom-color:var(--field);border-radius:var(--s5);background:var(--card);cursor:pointer}
-.colour label{display:block;color:var(--ink2);margin-bottom:var(--s5)}.text{border:0;background:none;color:var(--acc);padding:0;min-height:24px;cursor:pointer;text-decoration:underline;font-size:var(--t13)}
-.roles{margin:0;padding:0;border:0;min-width:0}.roles label{display:flex;justify-content:space-between;align-items:center;min-height:30px;padding:0 var(--s10);margin-inline:calc(-1*var(--s10));border-radius:var(--s5);color:var(--ink2);cursor:pointer}
+/* One row for each colour, both boxes in one column: a label may take two lines without moving a box out of line. */
+.colours{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:var(--s8) var(--s12);align-items:center}.colours input{display:block;width:100%;height:32px;padding:var(--s3);border:1px solid var(--line);border-bottom-color:var(--field);border-radius:var(--s5);background:var(--card);cursor:pointer}
+.colours label{color:var(--ink2);overflow-wrap:break-word;min-width:0}.text{border:0;background:none;color:var(--acc);padding:0;min-height:24px;cursor:pointer;text-decoration:underline;font-size:var(--t13)}
+.roles{margin:0;padding:0;border:0;min-width:0}.roles label{display:flex;justify-content:space-between;align-items:center;gap:var(--s8);min-height:30px;padding:0 var(--s10);margin-inline:calc(-1*var(--s10));border-radius:var(--s5);color:var(--ink2);cursor:pointer;overflow-wrap:anywhere}
 .roles label:hover{background:var(--bg2)}.roles input{position:absolute;opacity:0;pointer-events:none}.roles label:has(:checked){background:var(--lit);color:var(--ink);font-weight:600}.roles label:has(:focus-visible){outline:2px solid var(--acc)}
 .roles span{color:var(--mut);font-variant-numeric:tabular-nums;font-weight:400}.roles label:has(:checked) span{color:var(--ink2)}
 .main{min-width:0;padding-inline:var(--s20)}
