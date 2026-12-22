@@ -14,11 +14,11 @@ Sections: 6 | Checklist items: 54
 | ------ | ---------- | -------------------------------------------------- | ----- | ----- |
 | [x]    | D01 T01 §1 | Copy of the symbols that repairs itself            | none  | 9     |
 | [x]    | D01 T01 §2 | Browser of all symbols                             | none  | 12    |
-| [ ]    | D01 T01 §3 | Exports                                            | none  | 10    |
+| [x]    | D01 T01 §3 | Exports                                            | none  | 10    |
 | [ ]    | D01 T01 §4 | README, docs and website address                   | none  | 6     |
 | [ ]    | D01 T01 §5 | Drift detection and repair of everything published | none  | 10    |
 | [ ]    | D01 T01 §6 | Speed and resource limits                          | none  | 7     |
 
-Progress: 2/6 verified sections, 2 ready to run now.
+Progress: 3/6 verified sections, 2 ready to run now.
 
-Checklist: 30/54 items completed (includes Commit items).
+Checklist: 31/54 items completed (includes Commit items).

@@ -33,7 +33,7 @@ title: "TODO-01 -- Iodine"
 | ----- | ------- | ----------- | ---------- | ------ |
 | 1 | §1 | Copy of the symbols that repairs itself | -- | [x] |
 | 2 | §2 | Browser of all symbols | §1 | [x] |
-| 3 | §3 | Exports | §2 | [ ] |
+| 3 | §3 | Exports | §2 | [x] |
 | 4 | §4 | README, docs and website address | §2 | [ ] |
 | 5 | §5 | Drift detection and repair of everything published | §3, §4 | [ ] |
 | 6 | §6 | Speed and resource limits | §3 | [ ] |
@@ -186,9 +186,12 @@ What a person sees is what they get: the size, colour and style they chose.
 - [x] Offer the whole set as `/download/iodine-symbols.zip`, made by `tools/website.py`, and the font of the release the page names. Done when: the archive holds every drawing of the copy, byte for byte, with the licence and the commit, two builds give the same bytes, and the font address answers with the archive the build has checked. Cheaper substitute: a link to the SDK's folder.
 - [x] Say what happened after each copy and download, also to a screen reader. Done when: browser tests see the word after a copy, a hand-over, a refused clipboard for text and for a picture, a picture that cannot be made and drawings that do not load, each with the choice kept and a way to try again, by keys and touch, in the panel, on the page and in the bar, and axe finds nothing in any of them. Cheaper substitute: silence.
 - [x] Write `docs/use.md`: how each export is used. Done when: each example in it is run by a test and is what the site gives. Cheaper substitute: a list of buttons.
-- [ ] Commit: `site: exports`
+- [x] Commit: `site: exports`
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0, and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-23 | §3 | 40a3ff9f3887030bc16b9a6a1da99fa644f6a59d
+> **Review:** `docs/reviews/d01-t01-s3.json`
 
 ## 4. README, docs and website address
 
