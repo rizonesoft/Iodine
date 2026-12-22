@@ -76,7 +76,7 @@ class Shortcuts(unittest.TestCase):
     def test_the_right_icon_on_something_else_is_found(self):
         name = shortcuts.TITLE + " - Watch run"
         for other in (self.starting(shortcuts.TITLE + " - Stop run"), self.starting(name, "/home/x/Other"), self.starting(name, f"{ROOT}2"), self.starting(name, distro="Debian"),
-                      {**self.starting(name), "target": "C:\\cmd.exe"}):
+                      {**self.starting(name), "target": "C:\\cmd.exe"}, {**self.starting(name), "words": self.starting(name)["words"].replace("attach", "attach-other")}):
             there = self.there()
             next(l for l in there["links"] if l["name"] == name).update(other)
             with self.subTest(other):
@@ -89,20 +89,26 @@ class Shortcuts(unittest.TestCase):
             (desk / "Impossible Runners").mkdir(parents=True)
             (desk / old).write_bytes(b"old")
             (desk / "Other.lnk").write_bytes(b"another project's")
+            icon = desk / "icons/old.ico"
+            icon.parent.mkdir()
+            icon.write_bytes(b"icon")
+            now = {"desktop": str(desk), "links": [{"icon": str(icon), "data": base64.b64encode(b"icon").decode()}]}
 
             def half(_):
+                icon.unlink()
                 (desk / old).write_bytes(b"new")
                 (desk / f"{shortcuts.TITLE} - Stop run.lnk").write_bytes(b"new")
                 raise Refused("locked")
-            with mock.patch.multiple(shortcuts, BEFORE=before, read=lambda: {"desktop": "D"}, linux=lambda _: desk, make=half), self.assertRaisesRegex(Refused, "locked"):
+            with mock.patch.multiple(shortcuts, BEFORE=before, read=lambda: now, linux=Path, make=half), self.assertRaisesRegex(Refused, "locked"):
                 shortcuts.write()
             self.assertEqual({old: b"old", "Other.lnk": b"another project's"}, {p.name: p.read_bytes() for p in desk.glob("*.lnk")})
+            self.assertEqual(b"icon", icon.read_bytes())
             self.assertFalse(before.exists())
             # Cut off before it could put anything back: the next run does it first.
-            shortcuts.keep([desk], before)
+            shortcuts.keep([desk], {}, before)
             (desk / old).write_bytes(b"new")
             seen = []
-            with mock.patch.multiple(shortcuts, BEFORE=before, read=lambda: {"desktop": "D"}, linux=lambda _: desk, make=lambda _: seen.append((desk / old).read_bytes()), wrong=lambda *_: [], wanted=dict):
+            with mock.patch.multiple(shortcuts, BEFORE=before, read=lambda: now, linux=Path, make=lambda _: seen.append((desk / old).read_bytes()), wrong=lambda *_: [], wanted=dict):
                 shortcuts.write()
             self.assertEqual([b"old"], seen)
 

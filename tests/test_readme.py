@@ -1,9 +1,13 @@
 """README.md, the live website and the links of the family."""
 import http.server
+import json
+import os
 import shutil
+import socket
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -20,7 +24,7 @@ class Readme(unittest.TestCase):
         place = tempfile.TemporaryDirectory()
         self.addCleanup(place.cleanup)
         self.root = Path(place.name)
-        for name in ("symbols/index.json", "symbols/sync.json", "identity/brand.json", "family.json", "README.md", "tools/browser/pictures.mjs"):
+        for name in ("symbols/index.json", "symbols/sync.json", "identity/brand.json", "family.json", "README.md"):
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, self.root / name)
         shutil.copytree(ROOT / "docs/images", self.root / "docs/images")
@@ -52,11 +56,12 @@ class Readme(unittest.TestCase):
         self.assertEqual(whole, self.file.read_text())
 
     def test_what_the_writer_wrote_stays_byte_for_byte(self):
-        whole = self.file.read_text()
-        mine = "Mine: é “x”  \n\n\n" + whole.replace("## Licence", "## Licence, mine")
-        self.file.write_text(mine.replace(" drawings:**", " pictures:**"))
-        readme.main([], self.root)
-        self.assertEqual(mine, self.file.read_text())
+        whole = self.file.read_bytes()
+        head, tail = whole.split(b"## Licence")
+        mine = "Mine: é “x”  \r\n\n\r\n".encode() + head + b"## Licence, mine" + tail.replace(b"\n", b"\r\n")
+        self.file.write_bytes(mine.replace(b" drawings:**", b" pictures:**"))
+        self.assertEqual(0, readme.main([], self.root))
+        self.assertEqual(mine, self.file.read_bytes())
 
     def test_marks_that_are_wrong_leave_the_file_as_it_was(self):
         whole = self.file.read_text()
@@ -75,6 +80,41 @@ class Readme(unittest.TestCase):
             self.assertEqual(2, readme.main([], self.root))
         self.assertEqual(now, self.file.read_bytes())
         self.assertEqual([], list(self.root.glob(".new-*")))
+
+    def shot(self, built=None, fail=None):
+        """--pictures with a browser that is not there."""
+        def run(*command, **_):
+            for name in readme.PICTURES:
+                (Path(command[3]) / name).write_bytes(b"new " + name.encode())
+        folder = self.root / "built"
+        (folder / "data").mkdir(parents=True, exist_ok=True)
+        (folder / "data/build.json").write_text(json.dumps({"from": built or readme.source(self.root)}))
+        real, count = os.fsync, []
+
+        def sync(file):
+            count.append(1)
+            if len(count) == fail:
+                raise OSError(28, "No space left on device")
+            real(file)
+        with mock.patch.object(readme, "run", run), mock.patch("os.fsync", sync):
+            return readme.main(["--pictures", str(folder)], self.root)
+
+    def all(self):
+        return {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob("*") if p.is_file() and "built" not in p.parts}
+
+    def test_new_pictures_come_all_or_not_at_all(self):
+        before = self.all()
+        self.assertEqual(2, self.shot(built="another website"))
+        for n in range(1, 5):
+            self.assertEqual(2, self.shot(fail=n))
+        self.assertEqual(before, self.all())
+        self.assertEqual(0, self.shot())
+        self.assertEqual([], readme.stale(self.root))
+        self.file.write_text(self.file.read_text().replace("<!-- /made:counts -->", ""))
+        (self.root / "docs/images/site-dark.png").write_bytes(b"old")
+        before = self.all()
+        self.assertEqual(2, self.shot())
+        self.assertEqual(before, self.all())
 
     def test_a_picture_that_was_changed_or_shows_another_website_is_found(self):
         (self.root / "docs/images/site-dark.png").write_bytes(b"other")
@@ -139,32 +179,62 @@ class Live(unittest.TestCase):
         with self.assertRaises(Refused):
             live.differing(self.built / "nothing", self.home)
 
+    def test_the_right_bytes_of_an_answer_that_was_cut_off_are_not_the_file(self):
+        only = self.built / "only"
+        only.mkdir()
+        (only / "a.txt").write_text("abc")
+        home = served(self, lambda ask, _: ask.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nabc"))
+        self.assertEqual({"a.txt": "cut off"}, live.differing(only, home))
+
     def test_no_answer_is_told(self):
         said = live.differing(self.built, "http://127.0.0.1:9/")
         self.assertEqual(6, len(said))
         self.assertTrue(all("no answer" in s for s in said.values()))
 
 
+def served(test, answer):
+    """A server that answers as it is told, byte by byte. It ends with the test."""
+    server = socket.create_server(("127.0.0.1", 0))
+    over = threading.Event()
+
+    def one(ask):
+        with ask:
+            try:
+                answer(ask, ask.recv(65536).split()[1].decode())
+            except (OSError, IndexError):
+                pass
+
+    def serve():
+        while not over.is_set():
+            try:
+                threading.Thread(target=one, args=(server.accept()[0],), daemon=True).start()
+            except OSError:
+                return
+    threading.Thread(target=serve, daemon=True).start()
+    test.addCleanup(lambda: (over.set(), server.shutdown(socket.SHUT_RDWR), server.close()))
+    return f"http://127.0.0.1:{server.getsockname()[1]}/"
+
+
 class Family(unittest.TestCase):
     MEMBER = {"name": "Impossible X", "short": "X", "address": "https://x.example/", "repository": "rizonesoft/X"}
 
     def said(self, website, text):
-        def read(address):
-            found = website if address == self.MEMBER["address"] else text
-            if isinstance(found, Exception):
-                raise found
-            return found
-        return [s for _, _, s in live.backlinks([self.MEMBER], read)]
+        def give(found):
+            def read(_):
+                if isinstance(found, Exception):
+                    raise found
+                return found
+            return read
+        return [s for _, _, s in live.backlinks([self.MEMBER], give(website), give(text))]
 
     def test_the_website_and_the_readme_each_for_itself(self):
         link, words = '<a class="x" href="https://iodine.impossibleos.co/">Iodine</a>', "Iodine is at https://iodine.impossibleos.co/"
         self.assertEqual(["links here", "no link"], self.said(link, words))
-        self.assertEqual(["no link", "links here"], self.said(words, "[Iodine](https://github.com/rizonesoft/Iodine)"))
-        self.assertEqual(["no link", "links here"], self.said("[Iodine](https://iodine.impossibleos.co/)", link))
+        self.assertEqual(["no link", "links here"], self.said(words, '<a href="https://github.com/rizonesoft/Iodine">Iodine</a>'))
 
     def test_what_only_looks_like_a_link(self):
-        for text in ("<!-- [I](https://iodine.impossibleos.co/) -->", "```\n[I](https://iodine.impossibleos.co/)\n```", "[I](https://iodine.impossibleos.co.example/)",
-                     "[I](http://iodine.impossibleos.co/)", "[I](https://github.com/rizonesoft/Iodine2)"):
+        for text in ('<!-- <a href="https://iodine.impossibleos.co/">I</a> -->', '<img src="https://iodine.impossibleos.co/">', '<a href="https://iodine.impossibleos.co.example/">I</a>',
+                     '<a href="http://iodine.impossibleos.co/">I</a>', '<a href="https://github.com/rizonesoft/Iodine2">I</a>', '<a href="https://[">x</a>'):
             with self.subTest(text):
                 self.assertEqual("no link", self.said("", text)[1])
 
@@ -172,30 +242,35 @@ class Family(unittest.TestCase):
         self.assertEqual(["not read: timed out", "no link"], self.said(TimeoutError("timed out"), ""))
 
     def test_nowhere_else_and_not_without_end(self):
-        class Bad(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                if self.path == "/away":
-                    self.send_response(302)
-                    self.send_header("Location", "https://elsewhere.example/")
-                    self.end_headers()
-                    return
-                self.send_response(200)
-                self.send_header("Content-Length", str(live.MOST * 2 if self.path == "/long" else 100))
-                self.end_headers()
-                try:
-                    self.wfile.write(b"x" * (live.MOST * 2 if self.path == "/long" else 10))
-                except OSError:
-                    pass
-
-            def log_message(self, *_):
-                pass
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Bad)
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        for path, said in {"/away": "leads to", "/long": "too long", "/cut": "cut off"}.items():
-            with self.subTest(path), self.assertRaisesRegex(OSError, said):
-                live.read(f"http://127.0.0.1:{server.server_port}{path}")
+        def answer(ask, path):
+            ok = b"HTTP/1.1 200 OK\r\n"
+            if path == "/":
+                ask.sendall(ok + b"Content-Length: 4\r\n\r\nhere")
+            elif path == "/on":
+                ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: /\r\nContent-Length: 0\r\n\r\n")
+            elif path == "/away":
+                ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: https://elsewhere.example/\r\nContent-Length: 0\r\n\r\n")
+            elif path == "/round":
+                ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: /round\r\nContent-Length: 0\r\n\r\n")
+            elif path == "/cut":
+                ask.sendall(ok + b"Content-Length: 100\r\n\r\nshort")
+            elif path in ("/long", "/longer"):       # the size is told, or is not, and comes with a redirect
+                ask.sendall((b"HTTP/1.1 302 Found\r\nLocation: /\r\n" if path == "/longer" else ok) + b"Connection: close\r\n\r\n")
+                for _ in range(12):
+                    ask.sendall(b"x" * 1_000_000)
+            else:                                     # a line of the head now and then, for ever
+                ask.sendall(ok)
+                while True:
+                    time.sleep(.2)
+                    ask.sendall(b"X-More: 1\r\n")
+        home = served(self, answer).rstrip("/")
+        self.assertEqual("here", live.read(home + "/on", "http"))
+        with mock.patch.object(live, "LONGEST", 3):
+            for path, said in {"/away": "leads to", "/round": "on and on", "/long": "maximum", "/longer": "maximum", "/cut": "", "/slow": "timed out"}.items():
+                start = time.monotonic()
+                with self.subTest(path), self.assertRaisesRegex(OSError, "(?i)" + said):
+                    live.read(home + path, "http")
+                self.assertLess(time.monotonic() - start, 8)
 
 
 if __name__ == "__main__":

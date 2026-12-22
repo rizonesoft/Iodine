@@ -36,7 +36,7 @@ def family(root):
 
 def source(root):
     """What the pictures show: the website's own files, the symbols and the icon."""
-    files = [*sorted((root / "site").glob("*.*")), root / "symbols/index.json", root / "symbols/sync.json", root / "identity/brand.json", root / "family.json", root / "tools/browser/pictures.mjs"]
+    files = [*sorted((root / "site").glob("*.*")), root / "symbols/index.json", root / "symbols/sync.json", root / "identity/brand.json", root / "family.json", Path(__file__).parent / "browser/pictures.mjs"]
     return digest(b"".join(digest(p.read_bytes()).encode() for p in files))
 
 
@@ -68,7 +68,7 @@ def shield(text):
 
 def written(root):
     """README.md as it should be. Anything but one pair of marks for each part stops it."""
-    text = (root / "README.md").read_text(encoding="utf-8")
+    text = (root / "README.md").read_bytes().decode()      # line endings are the writer's too
     made = parts(root)
     marks = re.findall(r"<!-- (/?)made:([a-z]+) -->", text)
     if sorted(marks) != sorted((end, name) for name in made for end in ("", "/")):
@@ -83,7 +83,7 @@ def written(root):
 
 def stale(root):
     """The parts and pictures that are not what they should be, by name."""
-    now, should = (root / "README.md").read_text(encoding="utf-8"), written(root)
+    now, should = (root / "README.md").read_bytes().decode(), written(root)
     cut = lambda text, name: text.split(f"<!-- made:{name} -->")[1].split(f"<!-- /made:{name} -->")[0]
     found = [f"README.md, {name}" for name in parts(root) if cut(now, name) != cut(should, name)]
     record = root / "docs/images/made.json"
@@ -97,20 +97,23 @@ def stale(root):
     return found
 
 
-def put(path, data):
-    """Whole or not at all."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    new = tempfile.NamedTemporaryFile(dir=path.parent, prefix=".new-", delete=False)
+def put(files):
+    """{path: bytes}: all are on the disk before the first takes its place, in the order given."""
+    ready = {}
     try:
-        with new:
-            new.write(data)
-            new.flush()
-            os.fsync(new.fileno())
-        os.chmod(new.name, 0o644)
-        os.replace(new.name, path)
-    except BaseException:
-        Path(new.name).unlink(missing_ok=True)
-        raise
+        for path, data in files.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".new-", delete=False) as new:
+                ready[path] = Path(new.name)
+                new.write(data)
+                new.flush()
+                os.fsync(new.fileno())
+            ready[path].chmod(0o644)
+        for path, new in ready.items():
+            new.replace(path)
+    finally:
+        for new in ready.values():
+            new.unlink(missing_ok=True)
 
 
 def main(words, root=ROOT):
@@ -120,19 +123,24 @@ def main(words, root=ROOT):
             print("\n".join(f"stale: {f}" for f in found) or "README.md and its pictures are up to date")
             return 1 if found else 0
         if len(words) == 2 and words[0] == "--pictures":
+            text = written(root)        # it refuses before anything is replaced
+            build = parse((Path(words[1]) / "data/build.json").read_bytes(), "data/build.json")
+            if build.get("from") != source(root):
+                raise Refused(f"{words[1]} is not built from what is here: build it again")
             with tempfile.TemporaryDirectory() as place:
                 run("node", str(ROOT / "tools/browser/pictures.mjs"), words[1], place)
                 new = {name: (Path(place) / name).read_bytes() for name in PICTURES}
-            for name, data in new.items():
-                put(root / "docs/images" / name, data)
             files = {name: digest(data) for name, data in new.items()}
-            put(root / "docs/images/made.json", (json.dumps({"from": source(root), "files": files}, indent=1) + "\n").encode())
+            put({**{root / "docs/images" / name: data for name, data in new.items()}, root / "README.md": text.encode(),
+                 root / "docs/images/made.json": (json.dumps({"from": source(root), "files": files}, indent=1) + "\n").encode()})
+            print("pictures and README.md written")
+            return 0
         elif words:
             print(__doc__.strip(), file=sys.stderr)
             return 2
         text = written(root)
-        if text != (root / "README.md").read_text(encoding="utf-8"):
-            put(root / "README.md", text.encode())
+        if text.encode() != (root / "README.md").read_bytes():
+            put({root / "README.md": text.encode()})
             print("README.md written")
         else:
             print("README.md: nothing new")

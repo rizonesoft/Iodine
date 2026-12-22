@@ -5,23 +5,21 @@
     python3 tools/live.py --family                            the website and README of each member
 """
 import http.client
-import re
-import socket
+import subprocess
 import sys
+import tempfile
 import threading
 import time
-import urllib.error
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import quote, urlsplit
 
 from readme import HERE, HOME, ROOT, family
-from sync import Refused
+from sync import Refused, run
 
 MOST, LONGEST = 5_000_000, 20
-lines = threading.local()
+lines, opened = threading.local(), []
 
 
 def fetch(host, path, most, secure=True):
@@ -30,13 +28,16 @@ def fetch(host, path, most, secure=True):
         try:
             if getattr(lines, "host", None) != host:
                 lines.line, lines.host = (http.client.HTTPSConnection if secure else http.client.HTTPConnection)(host, timeout=LONGEST), host
+                opened.append(lines.line)
             lines.line.request("GET", path, headers={"User-Agent": "iodine-live", "Accept-Encoding": "identity"})
             reply = lines.line.getresponse()
             body = reply.read(most + 1)
-            if len(body) > most or not reply.isclosed():
+            if len(body) <= most and reply.length:
+                raise http.client.IncompleteRead(body, reply.length)
+            if not reply.isclosed():
                 lines.line.close()
             return reply.status, reply.headers, body
-        except (OSError, http.client.HTTPException, socket.timeout):
+        except (OSError, http.client.HTTPException):
             lines.line.close()
             lines.host = None
             if again:
@@ -53,6 +54,8 @@ def differing(folder, home=HOME):
         at, right = ("/no-such-page-here", 404) if name == "404.html" else ("/" + quote(name.removesuffix("index.html") if name.endswith("/index.html") or name == "index.html" else name), 200)
         try:
             status, _, body = fetch(host, at, len(want), secure)
+        except http.client.IncompleteRead:
+            return name, "cut off"
         except (OSError, http.client.HTTPException) as e:
             return name, f"no answer ({type(e).__name__})"
         if status != right:
@@ -64,8 +67,12 @@ def differing(folder, home=HOME):
     files = sorted(p for p in folder.rglob("*") if p.is_file())
     if not files:
         raise Refused(f"{folder}: no built website")
-    with ThreadPoolExecutor(32) as pool:
-        return {name: wrong for name, wrong in pool.map(look, files) if wrong}
+    try:
+        with ThreadPoolExecutor(32) as pool:
+            return {name: wrong for name, wrong in pool.map(look, files) if wrong}
+    finally:
+        while opened:
+            opened.pop().close()
 
 
 class Links(HTMLParser):
@@ -80,55 +87,55 @@ class Links(HTMLParser):
 
 def ours(address):
     """A link to the website or to the repository, not a word that looks like one."""
-    to = urlsplit(address)
+    try:
+        to = urlsplit(address)
+    except ValueError:
+        return False
     return to.scheme == "https" and (to.netloc.lower() == urlsplit(HOME).netloc or to.netloc.lower() == "github.com" and to.path.rstrip("/").lower() == f"/{HERE}".lower())
 
 
-class SameHost(urllib.request.HTTPRedirectHandler):
-    max_redirections = 3
-
-    def redirect_request(self, req, fp, code, msg, headers, new):
-        to = urlsplit(urljoin(req.full_url, new))
-        if to.scheme != "https" or to.netloc != urlsplit(req.full_url).netloc:
-            raise urllib.error.URLError(f"leads to {to.scheme}://{to.netloc}")
-        return super().redirect_request(req, fp, code, msg, headers, new)
-
-
-def read(address):
-    """A foreign text, not longer and not later than it may be."""
-    end = time.monotonic() + LONGEST
-    with urllib.request.build_opener(SameHost).open(urllib.request.Request(address, headers={"User-Agent": "iodine-live"}), timeout=LONGEST) as reply:
-        body = b""
-        while part := reply.read1(65536):
-            body += part
-            if len(body) > MOST or time.monotonic() > end:
-                raise OSError("too long an answer")
-        if reply.length:
-            raise OSError("the answer is cut off")
-    return body.decode("utf-8", "replace")
+def read(address, proto="https"):
+    """A foreign page. curl holds the time and the size of each whole answer, headers and redirects included."""
+    end, home = time.monotonic() + LONGEST, urlsplit(address).netloc
+    for _ in range(4):
+        with tempfile.TemporaryDirectory() as place:
+            page, left = Path(place) / "page", max(1, round(end - time.monotonic()))
+            done = subprocess.run(["curl", "--silent", "--show-error", "--proto", f"={proto}", "--max-time", str(left), "--max-filesize", str(MOST), "--user-agent", "iodine-live",
+                                   "--output", str(page), "--write-out", "%{http_code} %{redirect_url}", "--", address], capture_output=True, text=True, timeout=LONGEST + 10)
+            if done.returncode:
+                raise OSError(done.stderr.strip()[:200] or f"curl {done.returncode}")
+            status, _, new = done.stdout.partition(" ")
+            if status == "200":
+                return page.read_bytes().decode("utf-8", "replace") if page.exists() else ""
+        if status not in ("301", "302", "303", "307", "308"):
+            raise OSError(f"status {status}")
+        if urlsplit(new).netloc != home:
+            raise OSError(f"leads to {new[:100]}")
+        address = new
+    raise OSError("leads on and on")
 
 
-def links(text, page):
-    """The addresses a text links to; a README has links in Markdown too."""
+def rendered(repository):
+    """The README as GitHub shows it: what is a link there is a link."""
+    return run("gh", "api", "-H", "Accept: application/vnd.github.html", f"repos/{repository}/readme", timeout=LONGEST).decode("utf-8", "replace")
+
+
+def links(text):
     found = Links()
     found.feed(text)
-    if not page:
-        shown = re.sub(r"<!--.*?-->|^(```|~~~).*?^\1", "", text, flags=re.S | re.M)
-        found.found |= set(re.findall(r"\]\(\s*<?([^\s)>]+)", shown))
     return found.found
 
 
-def backlinks(members, read=read):
+def backlinks(members, read=read, rendered=rendered):
     """[(member, 'website' or 'README', 'links here', 'no link' or why it could not be read)]"""
     def look(one):
-        member, what, address = one
+        member, what, ask, where = one
         try:
-            return member, what, "links here" if any(map(ours, links(read(address), what == "website"))) else "no link"
-        except (OSError, http.client.HTTPException) as e:
+            return member, what, "links here" if any(map(ours, links(ask(where)))) else "no link"
+        except (Refused, OSError, subprocess.TimeoutExpired) as e:
             return member, what, f"not read: {e}"
     with ThreadPoolExecutor(8) as pool:
-        return list(pool.map(look, [(m["name"], what, address) for m in members for what, address in
-                                    (("website", m["address"]), ("README", f"https://raw.githubusercontent.com/{m['repository']}/HEAD/README.md"))]))
+        return list(pool.map(look, [one for m in members for one in ((m["name"], "website", read, m["address"]), (m["name"], "README", rendered, m["repository"]))]))
 
 
 def main(words):

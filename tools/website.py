@@ -20,7 +20,7 @@ from html import escape
 from pathlib import Path
 
 import font
-from readme import family
+from readme import family, source
 from sync import SDK, Refused, digest, discard, exchange, file_of, parse, rows
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -227,6 +227,7 @@ class Site:
             codes = self.codes[s["name"]]
             table.append([s["name"], s["meaning"], roles.index(s["role"]), sum(1 << STYLES.index(x) for x in s["styles"]), int(s["mirror"]),
                           codes, s["fluent"], next((c for c in codes if c in self.fonts["codes"]), 0), self.names[s["name"]]])
+        self.files["data/build.json"] = compact({"from": source(self.root)})     # tells tools/readme.py what a picture shows
         self.files["data/symbols.json"] = compact({"batch": self.batch, "commit": self.commit, "roles": roles, "symbols": table})
         self.files["data/words.json"] = compact({"batch": self.batch, "words": parse((self.root / "site/words.json").read_bytes(), "words.json")})
         for style in STYLES:

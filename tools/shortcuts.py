@@ -27,8 +27,8 @@ RUNNER = f"{TITLE} Codex runner"
 LINKS = {f"{TITLE} (Claude)": ("overlay", "claude"), f"{TITLE} Claude campaign": ("badge", "claude"), f"{TITLE} Gemini campaign": ("badge", "agy"),
          f"{TITLE} - Watch run": ("badge", "watch"), f"{TITLE} - Stop run": ("badge", "stop"), RUNNER: ("frames", "codex")}
 # What each one starts: the program, and the words that say what it does.
-STARTS = {f"{TITLE} (Claude)": ("wt.exe", '-lic "claude '), f"{TITLE} Claude campaign": ("pwsh.exe", "unattended-run.py start --agent claude;"),
-          f"{TITLE} Gemini campaign": ("pwsh.exe", "unattended-run.py start --agent agy;"), f"{TITLE} - Watch run": ("pwsh.exe", "'python3 scripts/unattended-run.py attach "),
+STARTS = {f"{TITLE} (Claude)": ("wt.exe", '-lic "claude'), f"{TITLE} Claude campaign": ("pwsh.exe", "unattended-run.py start --agent claude;"),
+          f"{TITLE} Gemini campaign": ("pwsh.exe", "unattended-run.py start --agent agy;"), f"{TITLE} - Watch run": ("pwsh.exe", "'python3 scripts/unattended-run.py attach"),
           f"{TITLE} - Stop run": ("pwsh.exe", "unattended-run.py stop;"), RUNNER: ("wt.exe", "scripts/codex-runner.sh start")}
 BEFORE = ROOT / "build/shortcuts-before"     # the shortcuts as they were, while new ones are written
 READ = """$w = New-Object -ComObject WScript.Shell
@@ -87,7 +87,7 @@ def starts(link, distro):
     """Does it start the command meant for it, in this folder of this distribution?"""
     program, words = STARTS[link["name"]]
     said = lambda flag, value: re.search(rf"(?<=[\s'\"]){flag}['\"]?\s+['\"]?{re.escape(value)}(?=['\"\s])", " " + link["words"])
-    return link["target"].lower().endswith("\\" + program) and words in link["words"] and bool(said("-d", distro) and said("--cd", str(ROOT)))
+    return link["target"].lower().endswith("\\" + program) and bool(re.search(re.escape(words) + r"(?![\w-])", link["words"])) and bool(said("-d", distro) and said("--cd", str(ROOT)))
 
 
 def wrong(there, want, distro=os.environ.get("WSL_DISTRO_NAME", "")):
@@ -112,8 +112,8 @@ def linux(folder):
     return Path(run("wslpath", folder).decode().strip())
 
 
-def keep(places, before=None):
-    """A copy of this project's shortcuts, whole before it counts."""
+def keep(places, icons, before=None):
+    """A copy of this project's shortcuts and of the icons they show, whole before it counts."""
     before = before or BEFORE
     new = before.with_name(before.name + ".new")
     shutil.rmtree(new, ignore_errors=True)
@@ -121,6 +121,7 @@ def keep(places, before=None):
         (new / str(n)).mkdir(parents=True)
         for link in place.glob(f"{TITLE}*.lnk"):
             shutil.copyfile(link, new / str(n) / link.name)
+    (new / "icons.json").write_text(json.dumps(icons))
     new.rename(before)
 
 
@@ -135,16 +136,21 @@ def put_back(places, before=None):
         for link in place.glob(f"{TITLE}*.lnk"):
             if link.name not in kept:
                 link.unlink()
+    for icon, data in json.loads((before / "icons.json").read_text()).items():
+        if data and not (there := linux(icon)).exists():       # the kit clears away what the new ones do not show
+            there.parent.mkdir(parents=True, exist_ok=True)
+            there.write_bytes(base64.b64decode(data))
     shutil.rmtree(before)
 
 
 def write():
-    desktop = read()["desktop"]
+    now = read()
+    desktop = now["desktop"]
     places = [p for p in (linux(desktop), linux(desktop) / "Impossible Runners") if p.is_dir()]
     if BEFORE.exists():     # a run before this one was cut off
         put_back(places)
     BEFORE.parent.mkdir(exist_ok=True)
-    keep(places)
+    keep(places, {l["icon"]: l["data"] for l in now["links"] if l["icon"]})
     try:
         make(desktop)
         if said := wrong(read(), wanted()):

@@ -19,13 +19,22 @@ class Install(unittest.TestCase):
                 "npx": f'[ "$2" = install ] && exit 0\necho x >> {place}/tries\n'
                        f'flock -n {place}/lock true || {{ echo locked >> {place}/said; exit 100; }}\n'
                        f'[ $(wc -l < {place}/tries) = 1 ] && flock {place}/lock sleep 30\nexit 0',
-                "sudo": 'exec "$@"', "dpkg": "exit 0",
+                "sudo": f'echo "$@" >> {place}/root\nexec "$@"', "dpkg": "exit 0",
             }.items():
                 (place / name).write_text(f"#!/bin/sh\n{text}\n")
                 (place / name).chmod(0o755)
             start = time.monotonic()
-            done = subprocess.run([ROOT / "tools/browser/install.sh", "chromium"], env={**os.environ, "PATH": f"{place}:{os.environ['PATH']}", "LIMIT": "2"}, capture_output=True, text=True, timeout=25)
-            self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+            done = subprocess.Popen([ROOT / "tools/browser/install.sh", "chromium"], env={**os.environ, "PATH": f"{place}:{os.environ['PATH']}", "LIMIT": "2"},
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+            try:
+                said, _ = done.communicate(timeout=25)
+            finally:                    # whatever it started ends with it
+                left = subprocess.run(["pkill", "-KILL", "-s", str(done.pid)]).returncode == 0
+                done.wait()
+            self.assertEqual(0, done.returncode, said)
+            self.assertFalse(left, "something still ran")
+            # Root ends what root started: the limit stands inside sudo, around apt.
+            self.assertIn("timeout --kill-after=10 2 npx playwright-core install-deps chromium", (place / "root").read_text())
             self.assertLess(time.monotonic() - start, 20)
             self.assertEqual(2, len((place / "tries").read_text().split()))
             self.assertFalse((place / "said").exists())
