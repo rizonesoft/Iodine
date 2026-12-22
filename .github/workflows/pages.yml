@@ -43,11 +43,7 @@ jobs:
           python3 tools/website.py --out _site
           echo "batch=$(python3 -c 'import json; print(json.load(open("_site/data/symbols.json"))["batch"])')" >> "$GITHUB_OUTPUT"
       - name: Browsers
-        working-directory: tools/browser
-        run: |
-          npm ci --ignore-scripts
-          for i in 1 2 3; do timeout 240 npx playwright-core install --with-deps chromium firefox webkit && exit; done   # it can hang
-          exit 1
+        run: tools/browser/install.sh chromium firefox webkit
       - name: Test what will be published
         run: node tools/browser/check.mjs _site symbols
       - uses: actions/upload-pages-artifact@v5

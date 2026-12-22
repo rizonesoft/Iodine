@@ -506,7 +506,8 @@ const checks = {
     await page.click('#theme');
     assert.equal(await ground(), dark);
     const links = await page.$$eval('.links a', all => all.map(a => a.href));
-    assert.deepEqual(links, ['https://impossibleos.co/', 'https://sdk.impossibleos.co/', 'https://rizonesoft.github.io/ImpossibleBrand/', 'https://fonts.impossibleos.co/', 'https://github.com/rizonesoft/Iodine']);
+    const family = JSON.parse(readFileSync(new URL('../../family.json', import.meta.url), 'utf8')).links;
+    assert.deepEqual(links, [...family.map(m => m.address), 'https://github.com/rizonesoft/Iodine']);
     const away = [];
     page.on('request', r => { if (!r.url().startsWith(site.address) && !r.url().startsWith('data:')) away.push(r.url()); });
     await page.goto(site.address + '/?symbol=Save'); await chosen(page, 'Save');

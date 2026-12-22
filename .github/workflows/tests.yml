@@ -29,11 +29,7 @@ jobs:
         with:
           node-version: "24"
       - name: A browser
-        working-directory: tools/browser
-        run: |
-          npm ci --ignore-scripts
-          for i in 1 2 3; do timeout 240 npx playwright-core install --with-deps chromium && exit; done   # it can hang
-          exit 1
+        run: tools/browser/install.sh chromium
       - name: The project's own tests
         run: python3 -m unittest discover -s tests   # Python fails a run that finds no test
         env:

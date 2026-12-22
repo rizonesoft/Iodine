@@ -30,6 +30,7 @@ class Small(unittest.TestCase):
         self.root = Path(place.name)
         for name in ("site", "identity"):
             shutil.copytree(ROOT / name, self.root / name)
+        shutil.copyfile(ROOT / "family.json", self.root / "family.json")
         shutil.copy(ROOT / "LICENSE", self.root)
         top, own = ROOT / "symbols", self.root / "symbols"
         rows = json.loads((top / "index.json").read_text())
@@ -124,6 +125,18 @@ class Pages(Small):
         (self.root / "site/words.json").write_text("{}")
         second = website.Site(self.root, FONTS).batch
         self.assertEqual(3, len({first, second, website.Site(self.root, {**FONTS, "release": "v9.10"}).batch}))
+
+    def test_the_family_alone_changes_every_header_and_the_batch(self):
+        first, family = website.Site(self.root, FONTS), self.root / "family.json"
+        self.assertIn('<a href="https://fonts.impossibleos.co/" title="Impossible Fonts">Fonts</a>', first.build()["index.html"].decode())
+        family.write_text(family.read_text().replace("https://fonts.impossibleos.co/", "https://type.impossibleos.co/"))
+        second = website.Site(self.root, FONTS)
+        files = second.build()
+        self.assertNotEqual(first.batch, second.batch)
+        for page in ("index.html", "404.html", "icons/Save/index.html"):
+            self.assertIn('href="https://type.impossibleos.co/"', files[page].decode())
+        workflow = (ROOT / ".github/workflows/pages.yml").read_text()
+        self.assertRegex(workflow, r"paths: \[.*\bfamily\.json\b")
 
 
 class Brand(Small):
