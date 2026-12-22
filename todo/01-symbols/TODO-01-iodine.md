@@ -81,29 +81,39 @@ What it accepts from the SDK: `index.json` is a list of symbols with a plain nam
 
 ## 2. Browser of all symbols
 
+> **Started:** 2026-12-22T19:36:26Z
+
 Looks and works almost like lucide.dev/icons (operator, 2026-12-22), in the look of the Impossible family. Our own design and code: no file, text or artwork of Lucide is copied.
 
 **Phase:** 1
 **Needs:** none
 **Surface:** yes
-**Fidelity:** the family's website style; the way of working of lucide.dev/icons, with nothing copied from it.
+**Fidelity:** `design/SPEC.md`
 **Job:** find a symbol by what it means and see it exactly as drawn.
 **Treatment:** one page with the grid as its picture; quiet controls around it.
 **Chrome:** family header, search, filters, settings for all symbols, grid and a detail panel.
+**Threat model:** the build runs on Linux with Python 3.13 or newer; the browser tests need Node 24 and Chromium. One build at a time writes one folder. Names, meanings and drawings come from `symbols/`, which §1 checked, and are escaped again on their way into a page. The address and the search field hold whatever a visitor or a foreign link puts there; it is never run or shown as markup. Readers use current Chrome, Edge, Firefox and Safari, with or without scripts, by mouse, touch, keys and screen reader, on slow and lost connections. The font list comes from the latest release of Impossible Fonts over HTTPS; without it the build fails and the old site stays.
+
+**Corrected 2026-12-22:** the design is written out in `design/SPEC.md`; each item names its files; publishing and old addresses came here from §1. The style filter and the style setting are one control, because a symbol without a Filled drawing cannot be shown Filled. Settings live in the address, so one address holds the whole view. Exports of a size, a colour and a style are §3's; here the settings change the grid, the panel and the symbol's page.
 
 **Build order:**
 
 1. Design it at desktop and phone width, light and dark. Done when: the frames stand in `design/`.
-2. Build it from the copy. Done when: every symbol is on the page.
+2. Build the pages from the copy with `tools/site.py`. Done when: every symbol is on the page and has a page.
+3. Make it work with `site/app.js` and `site/search.js`. Done when: the browser tests pass.
+4. Publish. Done when: the address shows every symbol.
 
-- [ ] Show every symbol in a grid that stays quick: only what is in view is drawn. Done when: all symbols of the copy are reachable, the first picture stands within a second on a throttled connection and scrolling drops no frame in the recorded trace. Cheaper substitute: pages of a hundred.
-- [ ] Search as one types, in names, meanings, roles, Fluent names and Segoe names and code points, with small typing errors forgiven. Done when: twenty recorded searches each have the expected symbol among the first five, within 50 ms of the key. Cheaper substitute: names alone.
-- [ ] Filter by role, style (Regular, Filled, Accent) and whether the font has it; the address keeps search, filter and symbol. Done when: a copied address opens the same view. Cheaper substitute: a filter lost on reload.
-- [ ] Change size, colour, accent colour, style and direction for all symbols at once; 16 and 20 pixel drawings are shown as drawn, never scaled into each other. Done when: each setting is seen in the grid and in the export. Cheaper substitute: settings for one symbol.
-- [ ] Open a symbol with a large pixel view, both grids, its styles, names, meaning, code point and related symbols, on a page of its own that search engines can read. Done when: every symbol has its page in the sitemap. Cheaper substitute: a panel without an address.
-- [ ] Everything works by keyboard, by touch and with a screen reader. Done when: the axe check has no finding in both themes and a recorded keyboard run opens, exports and closes a symbol. Cheaper substitute: mouse alone.
+- [ ] Draw the frames of `design/SPEC.md` with real symbols: `design/desktop-light.png`, `design/desktop-dark.png`, `design/phone-light.png` and `design/phone-dark.png`. Done when: each shows the grid and a chosen symbol. Cheaper substitute: words alone.
+- [ ] Build the site with `tools/site.py --out <folder>` from `symbols/` and the templates in `site/`: the browser, the list of all symbols `/icons/`, a page for each symbol, `404.html`, `robots.txt` and `sitemap.xml`. Done when: two builds give the same bytes, every symbol has one page with its own title, description and both drawings and stands in the sitemap, and no link inside the site is dead. Cheaper substitute: a panel without an address.
+- [ ] Read which code points the font has from the latest release of Impossible Fonts in `tools/font.py`. Done when: a test with a small release tells a symbol that is in the font from one that is not, and a damaged or missing release fails the build by name. Cheaper substitute: every symbol with a code point called "in the font".
+- [ ] Show every symbol in a grid that stays quick in `site/app.js`: only what is in view is drawn. Done when: all symbols of the copy can be scrolled to, the first picture stands within a second at 1.6 Mbit/s and 150 ms, and in a recorded scroll through the whole grid no script task is longer than 50 ms. Cheaper substitute: pages of a hundred.
+- [ ] Search as one types in `site/search.js`, in names, meanings, roles, Fluent names, Segoe names, old names and code points, with small typing errors forgiven and common other words in `site/words.json` ("bell", "trash", "gear"). Done when: twenty recorded searches in `tests/searches.json` each have the expected symbol among the first five, within 50 ms of the key. Cheaper substitute: names alone.
+- [ ] Filter by role, style (Regular, Filled, Accent) and whether the font has it, with counts, and keep search, filters, settings and symbol in the address. Done when: a copied address opens the same view, Back undoes the opening of a symbol, an unknown value is ignored, and an empty result offers to drop what empties it. Cheaper substitute: a filter lost on reload.
+- [ ] Change size, colour, accent colour, style and direction for all symbols at once; 16 and 20 pixel drawings are shown as drawn, never scaled into each other. Done when: a browser test sees each setting in the grid and in the panel, and each size uses the drawing it is a whole multiple of. Cheaper substitute: settings for one symbol.
+- [ ] Open a symbol with a large pixel view of both drawings, its styles, names, meaning, code point and related symbols, the same in the panel and on its page `/icons/<Name>/`. Done when: a test compares the two, the pixel view of `Save` at 16 has the pixels Chromium gives the SDK's file, and both work without scripts as far as `design/SPEC.md` says. Cheaper substitute: a panel with other content than the page.
 - [ ] Keep the old address of every name in `symbols/moved.json`: a page that leads to the present symbol, or says that it is gone. Done when: a planted rename and removal still answer at the old address in the built site. Cheaper substitute: a dead link.
-- [ ] Publish the site in `.github/workflows/pages.yml`, on a push and after a sync that brought a new batch. Done when: every symbol stands on `https://iodine.impossibleos.co/` and a batch taken by `sync.yml` is published without a person. Cheaper substitute: a publish by hand.
+- [ ] Everything works by keyboard, by touch and with a screen reader. Done when: `tools/browser/check.mjs` finds no axe fault on the browser with and without panel, a symbol's page, the list and the 404, at desktop and phone width in both themes, sees a planted fault, and a recorded keyboard run finds, opens and closes a symbol and comes back to its cell. Cheaper substitute: mouse alone.
+- [ ] Publish with `.github/workflows/pages.yml` on a push and after a sync that brought a new batch, once the tests of the built site pass. Done when: every symbol stands on `iodine.impossibleos.co`, and a run started by `sync.yml` published a batch without a person. Cheaper substitute: a publish by hand.
 - [ ] Commit: `site: browser of all symbols`
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0, and the new tests fail when their production change is reverted.

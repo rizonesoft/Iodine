@@ -1,0 +1,87 @@
+# Design of iodine.impossibleos.co
+
+The family's website style (Impossible SDK `site/style.css`), with one thing of its own: the pixel. Every symbol here is drawn for 16 and for 20 pixels, so the site shows the pixels themselves, large, wherever one symbol is looked at. Everything around that stays quiet.
+
+The way of working is that of lucide.dev/icons: search on top, settings for all symbols at the side, a dense grid, a detail panel. No file, text or artwork of Lucide is used.
+
+## Tokens
+
+All colours, fonts and radii are custom properties at the top of `site/style.css`; nothing else holds a colour, except the drawings themselves.
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--bg` | `#f5f8fd` | `#0a0f1c` | page |
+| `--bg2` | `#e9f0fa` | `#0e1628` | bands, pressed |
+| `--card` | `#ffffff` | `#141e33` | fields, panel |
+| `--ink` | `#0b1830` | `#eef4ff` | text, symbols |
+| `--ink2` | `#3b4d69` | `#b4c3da` | second text |
+| `--mut` | `#5a6b85` | `#93a4bf` | hints, counts |
+| `--line` | `#d3dfee` | `#243249` | lines, pixel grid |
+| `--acc` | `#0a5fc4` | `#5fcdff` | accent, focus, chosen |
+| `--lit` | `#d6ebff` | `#12365a` | chosen cell |
+
+Type: Plus Jakarta Sans 700 for the name of a symbol and page headings, Inter for everything else, the system's monospace for code. Both fonts are served from this site. Sizes: 32, 20, 16, 14, 13. Radius: 5 for controls, 9 for the panel. No shadow except under the sheet of a phone.
+
+## Header
+
+That of impossibleos.co and the SDK, so that nothing moves between the sites: 69 high, the mark's artwork 36 square, 24 in and 16 down, name, then OS, SDK, Brand, Fonts, GitHub, and the light and dark switch.
+
+## The browser, `/`
+
+Desktop, 1100 wide and more:
+
+```text
+| header                                                                       |
+| Look            | [ search by name, meaning or code point            ] 2392  |
+|  Size  o----    | . . . . . . . . . . . .            | Save              x   |
+|  Style R F A    | . . . . . . . . . . . .            | [16 px, pixels large] |
+|  Colour Accent  | . . . . # . . . . . . .            | [20 px, pixels large] |
+|  Direction      | . . . . . . . . . . . .            | styles, meaning, code |
+| Show            | . . . . . . . . . . . .            | point, other names    |
+|  In the font    | . . . . . . . . . . . .            | related symbols       |
+|  All roles 2392 |                                    |                       |
+|  Devices    382 |                                    |                       |
+```
+
+- The side (240) and the panel (380) stay in view; the page scrolls the grid. Without a chosen symbol there is no panel and the grid has its room.
+- Cells are 72 square without borders or gaps. Hovered: `--bg2`. Focused: the ring. Chosen: `--lit`. No name under a symbol; its name is its label and its tooltip.
+- 800 to 1099: the panel lies over the right of the grid.
+
+Phone, below 800: search under the header, stays in view; a button "Look and filter" opens the settings above the grid; cells are 64; the panel is a sheet from the bottom, at most 80 percent high, with its own scroll and a close button.
+
+Settings, one row each:
+
+- **Size**: 16, 20, 32, 40, 48, 60, 64, 80. A size is a whole multiple of the 16 or the 20 pixel drawing and uses that drawing. The text beside it says which: "40, the 20 px drawing twice". At first 40.
+- **Style**: Regular, Filled, Accent. Shows the symbols that have the style.
+- **Colour** and **Accent colour**: colour fields, with "Reset" when changed. At first the theme's text and accent.
+- **Direction**: left to right, right to left. Right to left turns the symbols that flip.
+- **In the font**: all, in Iodine, not in Iodine.
+- **Role**: all or one, with counts under the present search and filters.
+
+## A symbol
+
+One article, the same in the panel and on the page `/icons/<Name>/`:
+
+1. The name, and its meaning as a sentence.
+2. The pixel view: the 16 and the 20 pixel drawing side by side, each shown 176 large as real pixels over the grid lines. A switch shows the outline instead.
+3. At true size: every style at 16 and 20 on the page's ground.
+4. Facts: role, styles, code point with its Segoe name, Fluent names, flips right to left, whether the Iodine font has it.
+5. Related symbols, 12 at most, as cells.
+
+The panel has "Open its page", previous and next, and close.
+
+## States
+
+- Before the script runs: the first 160 symbols are in the page as links. Without scripts they stay, with a link to the list of all symbols, `/icons/`.
+- Nothing found: "No symbol for 'xyz'." with buttons that drop the search or the filter that empties it.
+- Data that does not load: "The symbols could not be loaded." with "Try again".
+- An address with an unknown symbol, role or setting: ignored, the rest applies.
+- An old name: its page leads to the present symbol; a name that is gone says so and offers the search.
+
+## Keys
+
+`/` or Ctrl+K goes to the search. Down from the search enters the grid. Arrows, Home, End, Page Up and Page Down move in it; Enter opens the panel and moves into it; Escape closes the panel and goes back to the cell, or clears the search.
+
+## Motion
+
+The sheet of a phone slides in 160 ms. Nothing else moves, and nothing at all with reduced motion.
