@@ -193,15 +193,26 @@ The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns 
 **Phase:** 1
 **Needs:** none
 **Surface:** no
+**Threat model:** `tools/readme.py` and `tools/live.py` run on Linux with Python 3.13 or newer, one at a time, on this repository alone. The README is ours; its marked parts are written by the tool and everything else is left byte for byte. Names, counts and the release of the font come from files that §1 and §2 checked. The live website, a redirect and the pages of the family are foreign text: they are compared or searched, never run and never written into a file. A missing marker, a doubled marker, a site that does not answer, an answer that is cut off and a full disk stop the tool and leave what was there.
+
+**Corrected 2026-12-23, before the build:**
+
+- The banner, the badges, the icon of the page and the social card are there since Brand's commit 5c4bd872. What is typed by hand still: the sizes, the styles, "Seventy of the interface symbols" and a picture made once from the SDK's folder.
+- `tools/readme.py` writes the marked parts of `README.md`: badges, the sentence with the counts of symbols, drawings and symbols in the font, the pictures and the links of the family. `--check` compares and changes nothing. Prose stays the writer's.
+- The pictures are of the real website in both themes, made by `tools/browser/pictures.mjs` from the built folder, with one symbol open. They replace the picture made once. Their source is recorded with them, because two machines do not draw text in the same pixels.
+- The family is one list, `links` in `family.json`: name, short name, address and repository. The header of the website and the README are made from it. Impossible SDK plans a published list (its section 26); when it is there, this file is taken from it.
+- A link here from the other four sites and READMEs is theirs to make. Each is asked by Heliograph, and `tools/live.py --family` says which link back. This section is done with the links from here and the four requests; §5 holds the check.
+- The address of Impossible Brand is `https://brand.impossibleos.co/`; the one linked now only leads there.
+- `tools/live.py` compares every file of a built folder with the live address byte for byte, and says by name what is missing, changed or cut.
 
 **Build order:**
 
 1. Write what only this repository can say. Done when: a newcomer finds and uses a symbol from the README.
 2. Publish. Done when: the address answers over HTTPS.
 
-- [ ] Finish `README.md`: light and dark banner from Impossible Brand, badges, pictures of the real website in both themes, computed counts, licence. Done when: no count, version or status is typed by hand. Cheaper substitute: a plain README.
-- [ ] Publish at `https://iodine.impossibleos.co/` with social card, sitemap and 404. GitHub Pages, the claim of the address and DNS are set since 2026-12-22. Done when: the live copy equals the build byte for byte. Cheaper substitute: the github.io address.
-- [ ] Link the family from its one shared list, and ask the SDK, Fonts, Brand and OS to link here. Done when: each of the five sites and READMEs links the others, read from the live pages. Cheaper substitute: links from here alone.
+- [ ] Finish `README.md` with `tools/readme.py`: light and dark banner from Impossible Brand, badges, pictures of the real website in both themes, computed counts, how a symbol is used now with a link to `docs/use.md`, licence. Done when: no count, version or status is typed by hand, a second run changes nothing, a changed count and a changed link are found by `--check`, and a missing or doubled marker is refused with the file left as it was. Cheaper substitute: a plain README.
+- [ ] Publish at `https://iodine.impossibleos.co/` with social card, sitemap and 404. GitHub Pages, the claim of the address and DNS are set since 2026-12-22. Done when: `tools/live.py` finds the live copy equal to the build byte for byte, an unknown address answers 404 with our page, HTTP leads to HTTPS, and a test with a missing, a changed and a cut file names each. Cheaper substitute: the github.io address.
+- [ ] Link the family from its one shared list `family.json`, and ask the SDK, Fonts, Brand and OS to link here. Done when: the website and the README link the other four from that list, each address answers, the four are asked, and `tools/live.py --family` names who links back, read from the live pages. Cheaper substitute: links typed in two places.
 - [ ] Take the icon of Iodine from the commit Impossible Brand sends (its D04 T02 §4) with `tools/identity.py`: `identity/icon.ico`, `identity/icon-256.png` and `identity/icon-64.png`, with the Brand commit and digests recorded in `identity/brand.json`. Done when: each file equals Brand's at that commit, and `identity/README.md` no longer calls it a stand-in. Cheaper substitute: the logo of Impossible OS kept.
 - [ ] Write all six desktop shortcuts again with `tools/shortcuts.py`: `scripts/unattended-shortcut.ps1` and `scripts/project-shortcuts.ps1` with `-ShortcutDir` on the desktop itself, and the runner of `scripts/codex-runner.sh install`, which writes into `Impossible Runners` where that folder exists, moved to the desktop. Done when: six shortcuts of this project stand on the desktop, none is doubled in `Impossible Runners`, and the icon each one names is read back and holds the new picture. Cheaper substitute: the files changed and the shortcuts left. (Asked for by the watcher, from the operator, 2026-12-22.)
 - [ ] Commit: `docs: README, docs and address`
