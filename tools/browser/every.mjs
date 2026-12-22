@@ -3,7 +3,8 @@
  *   node tools/browser/every.mjs <built folder> <symbols folder> [--text] [a symbol ...]
  *
  * The code of the built site makes them: text here in Node, pictures in Chromium (not with --text).
- * Prints one line of JSON for each fault: {symbol, form, what}.
+ * Prints one line of JSON for each fault: {symbol, form, what}. The last line, {looked}, tells how many drawings
+ * were looked at in every form asked for: without it the look was cut short.
  */
 import {readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
@@ -14,34 +15,46 @@ const {KINDS} = await import(pathToFileURL(resolve(folder, 'export.js')));
 const {symbols} = json(join(folder, 'data/symbols.json')), parts = Object.fromEntries(STYLES.flatMap(s => [16, 20].map(n => [`${s}-${n}`, json(join(folder, `data/${s}-${n}.json`)).drawings])));
 const theirs = new Map(json(join(source, 'index.json')).map(s => [s.name, s])), at = new Map(symbols.map((s, i) => [s[0], i]));
 const read = (name, style, n) => { const own = `${style}/${name}${n === 20 ? '.20' : ''}.svg`; try { return readFileSync(join(source, own), 'utf8'); } catch { return readFileSync(join(source, 'more', own), 'utf8'); } };
+const own = name => { try { return readFileSync(join(folder, 'icons', name, 'index.html'), 'utf8'); } catch { return ''; } }, offers = (page, what) => page.match(new RegExp(`<div class="take"[^>]* data-${what}="([^"]*)"`))?.[1] ?? '';
+const aliases = new Map();
+for (const [code, name] of Object.entries(json(join(source, 'legacy-aliases.json')))) aliases.set(name, [...(aliases.get(name) ?? []), code.replace('U+', '')]);
 let faults = 0;
 const fault = (symbol, form, what) => { faults++; console.log(JSON.stringify({symbol, form, what})); };
-/* The shapes in the order they are drawn, whatever language is around them. */
-const shapes = text => [...text.replace(/^[^]*?<svg[^>]*>/, '').matchAll(/<(path|rect|mask|g)\b([^>]*)/g)].map(([, tag, more]) =>
-  tag + [...more.matchAll(/\s(d|x|y|width|height|stroke-?width)=["']([^"']*)["']/gi)].map(([, k, v]) => ` ${k.toLowerCase().replace('-', '')}=${v}`).sort().join('')).join('\n');
+/* The whole drawing, whatever language is around it: every shape in its order and its group, with all it says of itself. A mask counts by its place, because each language names it anew. */
+const shapes = text => {
+  const ids = [];
+  return [...text.replace(/^[^]*?(?=<svg)/, '').matchAll(/<(\/?)(svg|defs|mask|g|rect|path)\b([^>]*)/g)].map(([, end, tag, more]) => end + tag + [...more.matchAll(/\s:?([a-zA-Z-]+)=(?:"([^"]*)"|'([^']*)'|\{`([^`]*)`\})/g)]
+    .map(([, k, ...v]) => [k.toLowerCase().replaceAll('-', ''), v.find(x => x !== undefined).replaceAll('`', '')])
+    .filter(([k]) => tag !== 'svg' || k === 'viewbox' || k === 'width' || k === 'height')
+    .map(([k, v]) => { if (k === 'id') ids.push(v); return ` ${k}=${k === 'id' ? ids.length : k === 'mask' ? ids.indexOf(v.slice(5, -1)) + 1 : v.toLowerCase()}`; }).sort().join('')).join('\n');
+};
+const ACCENT = '#0078d4', asked = svg => svg.replace(/<path data-layer="accent"([^>]*)>/g, (_, more) => `<path${more.replaceAll('currentColor', ACCENT)}>`);
 const letter = {character: d => String.fromCodePoint(parseInt(d.code, 16)), css: d => `"\\${d.code}"`, xaml: d => `"&#x${d.code};"`, win32: d => `L"\\x${d.code}"`, c: d => d.c};
 const jobs = [];
 for (const [name, about] of theirs) {
   if (only.length && !only.includes(name)) continue;
   if (!at.has(name)) { fault(name, 'all', 'is not in the list of the website'); continue; }
-  const row = symbols[at.get(name)];
+  const row = symbols[at.get(name)], page = own(name), codes = [about.codepoint?.slice(2), ...(aliases.get(name) ?? [])];
+  if (offers(page, 'code') && !codes.includes(offers(page, 'code'))) fault(name, 'character', `U+${offers(page, 'code')} is not its own`);
+  if (offers(page, 'c') !== (about.c ?? '')) fault(name, 'c', `${offers(page, 'c') || 'nothing'} is offered, not ${about.c}`);
   for (const style of about.styles) {
     const want = {16: read(name, style, 16), 20: read(name, style, 20)}, inner = Object.fromEntries([16, 20].map(n => [n, parts[`${style}-${n}`][at.get(name)] ?? '']));
-    /* A code of its own stands for one the font or the SDK may not have: only the writing of it is looked at. */
-    const d = {name, style, mirror: about.mirror, inner, code: (about.codepoint ?? 'U+E000').slice(2), c: about.c ?? 'IM_ICON_NONE'};
-    for (const [kind, {text}] of Object.entries(KINDS)) if (text) for (const size of [16, 20]) {
+    /* The character and the C identifier are the ones its page offers, and none when it offers none. */
+    const d = {name, style, mirror: about.mirror, inner, code: offers(page, 'code'), c: offers(page, 'c')};
+    for (const [kind, {text, needs}] of Object.entries(KINDS)) if (text && (!needs || d[needs])) for (const size of [16, 20]) {
       let made = '';
-      try { made = text(d, {size, colour: '', accent: '', rtl: false}); } catch (e) { made = String(e); }
+      try { made = text(d, {size, colour: '', accent: ACCENT, rtl: false}); } catch (e) { made = String(e); }
       if (kind === 'data') made = decodeURIComponent(made);
-      if (kind in letter ? !made.includes(letter[kind](d)) : shapes(made) !== shapes(want[size]) || !shapes(made)) fault(name, kind, `${style}, ${size} pixels: not the drawing of the SDK`);
+      if (kind in letter ? !made.includes(letter[kind](d)) : shapes(made) !== shapes(asked(want[size]))) fault(name, kind, `${style}, ${size} pixels: not the drawing of the SDK`);
     }
     jobs.push({name, style, d, want});
   }
   if (row[4] !== +about.mirror) fault(name, 'all', 'turns, or does not, unlike the SDK says');
 }
+const total = jobs.length;
 if (!more.includes('--text')) {
   const {chromium} = await import('playwright-core'), {serve} = await import('./serve.mjs');
-  const site = await serve(folder), browser = await chromium.launch(), total = jobs.length;
+  const site = await serve(folder), browser = await chromium.launch();
   try {
     await Promise.all([0, 1].map(async () => {
       const page = await browser.newPage();
@@ -55,7 +68,7 @@ if (!more.includes('--text')) {
           return on.getImageData(0, 0, size, size).data;
         };
         const from = async blob => { const address = URL.createObjectURL(blob); try { return await seen(address, (await createImageBitmap(blob)).width); } finally { URL.revokeObjectURL(address); } };
-        const same = (a, b) => { let ink = 0; for (let i = 0; i < b.length; i++) { if (i % 4 === 3) ink = Math.max(ink, b[i]); if (Math.abs(a[i] - b[i]) > 3 && b[i | 3] > 3) return 'not the drawing of the SDK'; } return ink > 100 ? a.length === b.length ? '' : 'another size' : 'draws nothing'; };
+        const same = (a, b) => { let ink = 0; for (let i = 0; i < b.length; i++) { if (i % 4 === 3) ink = Math.max(ink, b[i]); if (Math.abs(a[i] - b[i]) > 3 && (i % 4 === 3 || b[i | 3] > 3)) return 'not the drawing of the SDK'; } return ink > 100 ? a.length === b.length ? '' : 'another size' : 'draws nothing'; };
         for (const {name, style, d, want} of some) {
           const look = {colour: '#0b1830', accent: '#0078d4', back: '', rtl: false}, right = {};
           for (const size of [16, 20]) {
@@ -79,6 +92,6 @@ if (!more.includes('--text')) {
       }, jobs.splice(0, 100))) fault(name, form, what);
     }));
   } finally { await browser.close(); site.close(); }
-  console.error(`${total} drawings in their styles: ${faults} faults`);
-}
+  }
+console.log(JSON.stringify({looked: total}));
 process.exitCode = faults ? 1 : 0;

@@ -175,6 +175,8 @@ def check_drawing(data, size, path):
                 raise wrong(f'<{kind} {key}="{value[:40]}"> is not part of a drawing')
         if kind in NEEDED and NEEDED[kind] not in element.attrib:
             raise wrong(f"damaged: <{kind}> without {NEEDED[kind]}")
+        if kind == "path" and not re.search("[LACHV]", element.attrib["d"]):
+            raise wrong(f'<path d="{element.attrib["d"][:40]}"> draws nothing')
         ids += [element.attrib["id"]] if "id" in element.attrib else []
         used += [element.attrib["mask"][5:-1]] if "mask" in element.attrib else []
         paths += kind == "path"
@@ -235,7 +237,8 @@ def check_data(files):
 def fetch(url, commit, place):
     if not (place / "HEAD").exists():
         run("git", "init", "--quiet", "--bare", str(place))
-    run("git", "fetch", "--quiet", "--depth", "1", "--no-tags", url, commit, cwd=place)
+    # What is too large to be a file of the icons stays where it is, however much of it the SDK holds.
+    run("git", "fetch", "--quiet", "--depth", "1", "--no-tags", f"--filter=blob:limit={LIMIT['data'] + 1}", url, commit, cwd=place)
 
 
 def drawn(place, commit):

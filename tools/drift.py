@@ -2,7 +2,7 @@
 """Is everything made or taken here still what its source says? What is not is repaired.
 
     python3 tools/drift.py --check [--built <folder>]      name each difference and change nothing
-    python3 tools/drift.py --push --built <folder>         repair in a worktree of the newest main, commit and push
+    python3 tools/drift.py --repair --built <folder>       repair in a worktree of the newest main, commit and push
     python3 tools/drift.py --here                          the operator's computer: description, topics and shortcuts
     python3 tools/drift.py --read <guide>                  this guide was read against its sources just now
 
@@ -30,12 +30,15 @@ import readme
 import sync
 from readme import HERE, HOME, ROOT
 from sync import Refused, Unreached, digest, file_of, github, parse, run
+from website import FIRST
 
 KINDS = ("copy", "pin", "made", "live", "docs")
 STATES = ("in step", "behind", "unreachable", "changed")      # the last is the worst
 KEPT = re.compile(r"\.(svg|png|ico|woff2?|ttf|zip)$")     # a file like this is made or taken, never written
-DAY = 86400
-# how: "repair" makes it again, "publish" publishes, "person" becomes an issue, "wait" is somebody else's next step
+DAY, PATIENCE = 86400, 900      # PATIENCE: seconds for all files of the live website, with the rests GitHub asks for
+ONCE = "seen once"
+# how: "repair" makes it again, "publish" publishes, "person" becomes an issue, "again" becomes one when the next run
+# finds it too, "wait" is somebody else's next step
 Found = namedtuple("Found", "state what how", defaults=("",))
 
 
@@ -106,7 +109,7 @@ def release(at):
     """The font: the website has to speak of its latest release."""
     tag, _ = font.latest(at.fonts)
     if not at.built:
-        return []
+        return at.unbuilt()
     said = at.answer("/")
     return [] if f"/{tag}/{font.ASSET}" in said else [Found("behind", f"the website does not speak of the Iodine font {tag}", "publish")]
 
@@ -122,19 +125,29 @@ def pictures(at):
 def website(at):
     """The built site symbol by symbol against the copy, and the live one against the built one."""
     if not at.built:
-        return []
-    found = [Found("changed", f"{name}: {what}", "person") for name, what in places(at.built, at.root) + at.forms]
-    wrong = live.differing(at.built, at.home)
-    for _ in range(20):
-        if live.TOO_MANY not in wrong.values():
-            break
-        time.sleep(live.REST)
-        wrong = live.differing(at.built, at.home, set(wrong))
+        return at.unbuilt()
+    found = [Found("changed", f"{name}: {what}", "person") for name, what in places(at.built, at.root)] + forms(at)
+    wrong = live.settled(at.built, at.home, wait=PATIENCE, again=lambda wrong: live.TOO_MANY in wrong.values())
     silent = [n for n, what in wrong.items() if what.startswith(("no answer", "not read", "status 5", "cut off"))]
     found += [Found("changed", f"{live.HOME}{name}: {what}", "publish") for name, what in wrong.items() if name not in silent]
     if silent:
         found.append(Found("unreachable", f"{len(silent)} files of the live website, such as {silent[0]}: {wrong[silent[0]]}"))
     return found
+
+
+def forms(at):
+    """What tools/browser/every.mjs found, whose last line tells how much it looked at: fewer is an answer nobody has."""
+    if at.forms is None:
+        return []
+    want = sum(len(r["styles"]) for r in parse((at.root / "symbols/index.json").read_bytes(), "index.json"))
+    try:
+        said = [json.loads(line) for line in at.forms.read_text().splitlines()]
+        done = said.pop()["looked"] if said and "looked" in said[-1] else 0
+        found = [Found("changed", f"{f['symbol']}: {f['form']}: {f['what']}", "person") for f in said]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        done, found = 0, []
+        print(f"{at.forms}: {error!r}", file=sys.stderr)
+    return found + ([] if done == want else [Found("unreachable", f"{done} of {want} drawings were looked at in every form")])
 
 
 def about(at):
@@ -179,7 +192,7 @@ def guides(at):
     with ThreadPoolExecutor(4) as pool:
         for (link, guide), status in zip(asked.items(), pool.map(at.status, asked)):
             if status in (404, 410):
-                found.append(Found("changed", f"{guide} leads to {link}, which answers {status}", "person"))
+                found.append(Found("changed", f"{guide} leads to {link}, which answers {status}", "again"))
             elif not status or status >= 400:
                 found.append(Found("unreachable", f"{link}, in {guide}: {status or 'no answer'}"))
     return found
@@ -253,16 +266,19 @@ def places(built, root):
             packed = {n: pack.read(n) for n in pack.namelist() if n.endswith(".svg")}
     except (OSError, KeyError, IndexError, TypeError, zipfile.BadZipFile) as error:
         raise Refused(f"the data of the website is not whole: {error!r}") from None
-    index, sitemap, first = text("icons/index.html"), text("sitemap.xml"), text("index.html")
+    index, sitemap, first = text("icons/index.html"), text("sitemap.xml"), re.sub(r'(\bid="|url\(#)s\d+-', r"\1@", text("index.html"))
     in_list = set(re.findall(r"<li><a href=/icons/(\w+)/>", index))
     in_map = set(re.findall(rf"<loc>{re.escape(HOME)}icons/(\w+)/</loc>", sitemap))
     pages = {p.parent.name for p in (built / "icons").glob("*/index.html")}
     files = {p.relative_to(built / "svg").as_posix() for p in (built / "svg").rglob("*.svg")}
     names, wanted = {r["name"] for r in rows}, set()
-    in_grid = re.findall(r'<a class="cell[^"]*" href="/icons/(\w+)/"', first)
-    for row, near in zip(rows, in_grid + [None] * len(rows)):
-        if near and near != row["name"]:
+    in_grid = re.findall(r'<a class="cell[^"]*" href="/icons/(\w+)/"[^>]*><svg[^>]*>(.*?)</svg>', first)
+    for row, (near, inner) in zip(rows[:FIRST], in_grid + [("nothing", "")] * FIRST):
+        drawing = next((p.read_text(encoding="utf-8") for part in (True, False) for size in (20, 16) if (p := top / file_of(row["name"], "regular", size, part)).is_file() and re.sub(r"^<svg[^>]*>|</svg>\n$", "", re.sub(r'(\bid="|url\(#)', r"\1@", p.read_text(encoding="utf-8"))) == inner), None)
+        if near != row["name"]:
             wrong(row["name"], f"its cell in the first page shows {near}")
+        elif drawing is None:
+            wrong(row["name"], "its cell in the first page shows another drawing")
     for row in rows:
         name = row["name"]
         for there, what in ((listed, "the browser"), (in_list, "the list"), (in_map, "the sitemap"), (pages, "the pages")):
@@ -310,9 +326,13 @@ def places(built, root):
 
 class At:
     """Where to look. A test puts something else in its place."""
-    def __init__(self, root, built=None, forms=()):
-        self.root, self.built, self.forms = root, built, list(forms)
+    def __init__(self, root, built=None, forms=None):
+        self.root, self.built, self.forms, self.meant = root, built if built and (built / "data/build.json").is_file() else None, forms, bool(built)
         self.url, self.home = f"https://github.com/{sync.SDK}.git", HOME
+
+    def unbuilt(self):
+        """Nobody asked for the website to be looked at, or its build failed."""
+        return [Found("unreachable", f"not looked at: {'the website could not be built' if self.meant else 'no --built <folder> is given'}", "" if self.meant else "wait")]
 
     sdk = staticmethod(github)
 
@@ -341,7 +361,8 @@ class At:
                                        "--output", os.devnull, "--write-out", "%{http_code}", "--", address], capture_output=True, text=True, timeout=30)
             except (OSError, subprocess.TimeoutExpired):
                 continue
-            if done.stdout.isdigit() and int(done.stdout):
+            # 63: the answer is longer than anybody reads, and it did answer.
+            if done.returncode in (0, 63) and done.stdout.isdigit() and int(done.stdout):
                 return int(done.stdout)
         return 0
 
@@ -375,17 +396,32 @@ def told(found):
     return "\n".join(out)
 
 
+def held(root, places):
+    """{path: bytes} of the files a row holds."""
+    return {p: p.read_bytes() for place in places for p in ([root / place] if not place.endswith("/") else (root / place).rglob("*")) if p.is_file()}
+
+
 def repair(tree, at, failed, say=print):
-    """Makes and takes again what can be, in a worktree. Returns the subject and the paths for the commit."""
-    done = []
+    """Makes and takes again what can be, in a worktree. Returns the subject and the paths for the commit.
+    Each row writes only what family.json says it holds: what a repair that failed had begun is put back."""
+    done, paths, allowed = [], [], table(tree)[0]
 
     def attempt(name, work):
+        row = allowed[name]
+        if row["kind"] not in ("copy", "pin", "made"):
+            return say(f"not repaired: {name}: family.json calls it {row['kind']}, and only what is taken or made is repaired")
+        before = held(tree, row["here"]) if name != "symbols" else None        # the sync takes the whole folder in one step
         try:
             if work():
                 done.append(name)
+                paths.extend(row["here"])
         except (Refused, OSError, subprocess.SubprocessError) as error:
             failed[name] = str(error)
             say(f"not repaired: {name}: {error}")
+            if before is not None:
+                for path in set(held(tree, row["here"])) - set(before):
+                    path.unlink()
+                readme.put(before)
 
     def of_symbols():
         return bool(sync.sync(tree, at.url, at.sdk, say))
@@ -417,10 +453,16 @@ def repair(tree, at, failed, say=print):
         attempt("icon", of_icon)
     attempt("readme", of_readme)
     attempt("pictures", of_pictures)
-    return f"repair: {', '.join(done)} as the source has it" if done else None, ["symbols", "identity", "README.md", "docs/images"]
+    return f"repair: {', '.join(done)} as the source has it" if done else None, paths
 
 
 # Issues
+
+def confirmed(found, known):
+    """What one run alone has seen may pass: it is a person's matter when the run before had seen it too."""
+    before, seen = known.get(ONCE, []), [f.what for findings in found.values() for f in findings if f.how == "again"]
+    return {name: [f._replace(how="person") if f.how == "again" and f.what in before else f for f in findings] for name, findings in found.items()}, seen
+
 
 def remember(before, found, now):
     """{row: {"state", "since"}} of what is not in step: a row that could not be looked at keeps what was known."""
@@ -443,7 +485,7 @@ def issues(found, known, now, ask, say=print):
         title, issue = f"Drift: {name}", opened.get(f"Drift: {name}")
         row = known.get(name)
         if row is None:
-            if issue:
+            if issue and all(f.how == "wait" for f in findings):      # a repair is believed when the next run finds nothing
                 ask("POST", f"issues/{issue['number']}/comments", {"body": "In step again."})
                 ask("PATCH", f"issues/{issue['number']}", {"state": "closed"})
                 say(f"closed: {title}")
@@ -528,7 +570,7 @@ def here(at, write=None, shortcuts=None):
 def main(words=None, at=None, ask=to_github):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = parser.add_mutually_exclusive_group(required=True)
-    for name in ("--check", "--push", "--here"):
+    for name in ("--check", "--repair", "--here"):
         mode.add_argument(name, action="store_true")
     mode.add_argument("--read", metavar="GUIDE")
     parser.add_argument("--built", type=Path, help="the website built from what is here")
@@ -539,7 +581,7 @@ def main(words=None, at=None, ask=to_github):
         if given.read:
             read(ROOT, given.read)
             return 0
-        at = at or At(ROOT, given.built and given.built.absolute(), [(f["symbol"], f"{f['form']}: {f['what']}") for f in map(json.loads, given.forms.read_text().splitlines())] if given.forms else ())
+        at = at or At(ROOT, given.built and given.built.absolute(), given.forms)
         if given.here:
             return here(at)
         at.found = found = look(at)
@@ -560,8 +602,12 @@ def main(words=None, at=None, ask=to_github):
             known, now = {}, int(time.time())
             if given.memory.is_file():
                 known = parse(given.memory.read_bytes(), str(given.memory))
+            for name, why in failed.items():
+                found[name].append(Found("changed", f"could not be repaired: {why}", "person"))
+            found, once = confirmed(found, known)
             known = remember(known, found, now)
             issues(found, known, now, ask)
+            known[ONCE] = once
             readme.put({given.memory: json.dumps(known, indent=1).encode()})
         return 1 if failed else 0
     except (Refused, OSError) as error:

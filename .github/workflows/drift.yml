@@ -42,12 +42,15 @@ jobs:
           node-version: "24"
       - name: A browser
         run: tools/browser/install.sh chromium
+      # A website that cannot be built is a finding, and what is missing may be what the repair brings back.
       - name: Build
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/website.py --out build/site
       - name: Every symbol in every form
-        run: node tools/browser/every.mjs build/site symbols > build/forms.jsonl || [ -s build/forms.jsonl ]
+        continue-on-error: true     # its last line tells whether it came to the end
+        run: mkdir -p build && node tools/browser/every.mjs build/site symbols > build/forms.jsonl
       # Since when each finding stands. A lost cache starts the day anew.
       - uses: actions/cache/restore@v5
         with:
@@ -58,7 +61,7 @@ jobs:
         name: Compare and repair
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/drift.py --push --built build/site --forms build/forms.jsonl --memory build/drift.json
+        run: python3 tools/drift.py --repair --built build/site --forms build/forms.jsonl --memory build/drift.json
       - uses: actions/cache/save@v5
         if: always() && hashFiles('build/drift.json') != ''
         with:

@@ -172,6 +172,7 @@ class Input(Case):
             "onload": whole.replace("<path", '<path onload="x()"'),
             "style": whole.replace("<path", '<path style="fill:red"'),
             'fill="url': whole.replace('fill="none"', 'fill="url(http://x)"'),
+            "draws nothing": picture(16, 1).replace("M1.5 1L8 1A0.5 0.5 0 0 1 9 9Z", "M1 1Z"),
             'd="M1 1Q': picture(16, 1).replace("M1.5 1L8 1", "M1 1Q2 2 3 3"),
             'd="M1 1L2': picture(16, 1).replace("M1.5 1L8 1A0.5 0.5 0 0 1 9 9Z", "M1 1L2"),
             "not drawn for 16": picture(20, 1),
@@ -180,7 +181,7 @@ class Input(Case):
             'stroke-width="\u0661"': whole.replace('"1.0"', '"\u0661"'),
             'stroke-width="-1"': whole.replace('"1.0"', '"-1"'),
             "no path": whole[:whole.index("<path")] + "</svg>",
-            "a mask that is not there": picture(16, 1, '<g mask="url(#gone)"><path d="M1 1"/></g>'),
+            "a mask that is not there": picture(16, 1, '<g mask="url(#gone)"><path d="M1 1L2 2"/></g>'),
         }.items():
             with self.subTest(text):
                 self.bad(text, lambda i: (i / "regular/Add.svg").write_text(damaged))

@@ -57,13 +57,13 @@ def differing(folder, home=HOME, only=None, gone=()):
 
     def look(path):
         name = path.relative_to(folder).as_posix()
-        # An address nobody has is answered with 404.html.
-        want = (path if path.is_file() else folder / "404.html").read_bytes()
         at, right = ("/no-such-page-here", 404) if name == "404.html" else ("/" + quote(name.removesuffix("index.html") if name.endswith("/index.html") or name == "index.html" else name), 200)
         with turn:                  # one after another through the gate, however many wait for an answer
             if full.is_set():
                 return name, TOO_MANY
             time.sleep(1 / PACE)
+        # An address nobody has is answered with 404.html.
+        want = (path if path.is_file() else folder / "404.html").read_bytes()
         try:
             status, _, body = fetch(host, at, len(want), secure)
         except http.client.IncompleteRead:
@@ -81,18 +81,29 @@ def differing(folder, home=HOME, only=None, gone=()):
             return name, "cut off" if want.startswith(body) else "changed"
         return name, None
 
-    files = sorted(p for p in folder.rglob("*") if p.is_file())
-    if not files:
-        raise Refused(f"{folder}: no built website")
-    files += [folder / n for n in gone if not (folder / n).is_file()]
     if only is not None:
-        files = [p for p in files if p.relative_to(folder).as_posix() in only]
+        files = [folder / n for n in sorted(only)]
+    else:
+        files = sorted(p for p in folder.rglob("*") if p.is_file())
+        if not files:
+            raise Refused(f"{folder}: no built website")
+        files += [folder / n for n in gone if not (folder / n).is_file()]
     try:
         with ThreadPoolExecutor(32) as pool:
             return {name: wrong for name, wrong in pool.map(look, files) if wrong}
     finally:
         while opened:
             opened.pop().close()
+
+
+def settled(folder, home=HOME, gone=(), wait=0, again=lambda wrong: bool(wrong), say=print):
+    """What is wrong when nothing more comes right, or the time is over. What was right is not asked for again."""
+    end, wrong = time.monotonic() + wait, differing(folder, home, gone=gone)
+    while again(wrong) and time.monotonic() + (pause := REST if TOO_MANY in wrong.values() else 15) < end:
+        say(f"{len(wrong)} files are not there yet")
+        time.sleep(pause)
+        wrong = differing(folder, home, set(wrong), gone)
+    return wrong
 
 
 class Links(HTMLParser):
@@ -169,15 +180,11 @@ def main(words):
         parser.add_argument("--gone", type=Path)
         parser.add_argument("--wait", type=int, default=0)
         given = parser.parse_args(words)
-        folder, end = given.folder, time.monotonic() + given.wait
+        folder = given.folder
         gone = parse(given.gone.read_bytes(), str(given.gone)) if given.gone else []
         if not isinstance(gone, list) or not all(isinstance(n, str) and re.fullmatch(r"[\w./-]+", n) and ".." not in n for n in gone):
             raise Refused(f"{given.gone} is no list of files")
-        wrong = differing(folder, gone=gone)
-        while wrong and time.monotonic() < end:
-            print(f"{len(wrong)} files are not there yet", flush=True)
-            time.sleep(REST if TOO_MANY in wrong.values() else 15)
-            wrong = differing(folder, only=set(wrong), gone=gone)      # what was right is not asked for again
+        wrong = settled(folder, gone=gone, wait=given.wait, say=lambda text: print(text, flush=True))
         status, headers, _ = fetch(urlsplit(HOME).netloc, "/", 0, secure=False)
         if status != 301 or headers["Location"] != HOME:
             wrong["http"] = f"does not lead to {HOME}"

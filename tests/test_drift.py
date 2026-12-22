@@ -98,6 +98,9 @@ class Whole(unittest.TestCase):
 
     def states(self, at=None):
         self.found = drift.look(at or self.at)
+        if not self.at.built:                  # its two rows say so, which a test of its own holds
+            for row in ("font", "website"):
+                self.found[row] = [f for f in self.found[row] if "not looked at" not in f.what]
         return {name: drift.state(f) for name, f in self.found.items() if f}
 
     def said(self, name):
@@ -137,6 +140,7 @@ class Check(Whole):
             ("guides", "changed", "identity/README.md speaks of tools/identity.py?", edit("tools/identity.py", lambda t: t.replace("--check", "--look", 1))),
             ("guides", "changed", "CONTRIBUTING.md speaks of .github/workflows/", lambda: (home / ".github/workflows/sync.yml").rename(home / ".github/workflows/hourly.yml")),
             ("guides", "changed", "README.md#Licence speaks of LICENSE, which is not there", lambda: (home / "LICENSE").unlink()),
+            ("guides", "changed", "docs/use.md speaks of symbols/regular/Save.20.svg", edit("symbols/regular/Save.20.svg")),
             ("guides", "changed", "answers 404", lambda: setattr(self.at, "status", lambda a: 404 if "ImpossibleFonts" in a else 200)),
             ("website", "changed", "site/new.png was made or taken", lambda: ((home / "site/new.png").write_bytes(b"x"), git(home, "add", "-A"))),
         ):
@@ -173,6 +177,28 @@ class Check(Whole):
         self.at.status = lambda address: 0
         self.assertEqual(dict.fromkeys(("symbols", "icon", "font", "about", "links", "guides"), "unreachable"), self.states())
         self.assertEqual((None, {}), self.push()[:1] + ({},))
+
+    def test_what_was_not_looked_at_is_never_in_step(self):
+        for built, how in ((None, "wait"), (self.temp / "nothing", "")):
+            at = drift.At(self.home, built)
+            at.fonts = self.at.fonts
+            for row in ("font", "website"):
+                (found,) = drift.CHECKS[row](at)
+                self.assertEqual(("unreachable", how), (found.state, found.how))
+                self.assertIn("not looked at", found.what)
+
+    def test_a_look_at_the_forms_that_was_cut_short_is_told(self):
+        want = sum(len(r["styles"]) for r in json.loads((self.home / "symbols/index.json").read_text()))
+        self.at.forms, fault = self.temp / "forms.jsonl", json.dumps({"symbol": "Save", "form": "png", "what": "wrong"})
+        for lines, states in ((f'{{"looked":{want}}}', []), (f'{fault}\n{{"looked":{want}}}', ["changed"]), (fault, ["changed", "unreachable"]), (f'{fault}\n{{"loo', ["unreachable"]), ("", ["unreachable"]), (f'{{"looked":{want - 1}}}', ["unreachable"])):
+            self.at.forms.write_text(lines)
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(states, [f.state for f in drift.forms(self.at)], lines)
+
+    def test_an_answer_that_was_cut_off_is_no_answer(self):
+        for code, said, status in ((0, "200", 200), (63, "200", 200), (18, "200", 0), (28, "200", 0), (0, "404", 404), (6, "000", 0)):
+            with mock.patch.object(drift.subprocess, "run", return_value=subprocess.CompletedProcess([], code, said, "")):
+                self.assertEqual(status, drift.At(self.home).status("https://x.example/"))
 
     def test_the_table_has_a_row_for_each_thing_and_no_other(self):
         file = self.home / "family.json"
@@ -259,6 +285,39 @@ class Repair(Whole):
         self.assertEqual("repair: symbols as the source has it", git(self.home, "log", "-1", "--format=%s", commit))
         self.assertEqual(["icon"], list(self.states()))
 
+    def test_a_repair_that_stops_half_way_is_put_back_and_never_published(self):
+        self.plant(lambda home: ((home / "symbols/regular/Save.svg").write_text("x"), (home / "docs/images/site-dark.png").write_bytes(b"x")))
+        self.at.built = self.temp / "built"
+        (self.at.built / "data").mkdir(parents=True)
+        (self.at.built / "data/build.json").write_text(json.dumps({"from": readme.source(self.home)}))
+        before, take, moved = git(self.home, "ls-tree", "-r", "HEAD", "docs/images"), Path.replace, []
+
+        def shot(*command, **_):
+            for name in readme.PICTURES:
+                (Path(command[3]) / name).write_bytes(b"new")
+
+        def replace(path, to):
+            if Path(to).parent.name == "images" and "sync-tree" in str(to) and len(moved) < 2:
+                moved.append(to)
+                if len(moved) == 2:
+                    raise OSError(5, "Input/output error")
+            return take(path, to)
+        with mock.patch.object(readme, "run", shot), mock.patch.object(Path, "replace", replace), mock.patch.dict(drift.CHECKS, website=lambda at: []), mock.patch.object(self.at, "answer", lambda _: "/v9.9/iodine.zip"), contextlib.redirect_stderr(io.StringIO()):
+            commit, failed = self.push()
+        self.assertEqual((["pictures"], 2), (list(failed), len(moved)))
+        self.assertEqual("repair: symbols as the source has it", git(self.home, "log", "-1", "--format=%s", commit))
+        self.assertEqual(before, git(self.home, "ls-tree", "-r", "HEAD", "docs/images"))
+
+    def test_a_row_that_is_written_by_hand_is_never_repaired(self):
+        def change(home):
+            data = json.loads((home / "family.json").read_text())
+            next(r for r in data["rows"] if r["name"] == "readme")["kind"] = "docs"
+            (home / "family.json").write_text(json.dumps(data))
+            (home / "README.md").write_text((home / "README.md").read_text().replace("3 symbols", "9 symbols"))
+        self.plant(change)
+        self.assertEqual((None, {}), self.push())
+        self.assertIn("9 symbols", (self.home / "README.md").read_text())
+
     def test_an_edit_that_is_not_committed_is_never_touched(self):
         self.plant(lambda home: (home / "identity/icon.svg").write_text("<svg x"))
         (self.home / "docs/use.md").write_text("mine, not finished")
@@ -330,6 +389,20 @@ class Issues(unittest.TestCase):
         self.run_after(6, guides=silent)
         self.assertEqual(["Drift: guides"], list(self.open))
 
+    def test_an_issue_stays_while_a_repair_has_not_proven_itself(self):
+        self.run_after(0, symbols=[drift.Found("changed", "old", "person")])
+        self.run_after(6, symbols=[drift.Found("changed", "old", "repair")])
+        self.assertEqual(["Drift: symbols"], list(self.open))
+        self.run_after(6)
+        self.assertEqual({}, self.open)
+
+    def test_a_dead_link_has_to_be_dead_twice(self):
+        dead, known = {"guides": [drift.Found("changed", "docs/use.md leads to x, which answers 404", "again")]}, {}
+        for now, how in ((dead, "again"), ({"guides": []}, None), (dead, "again"), (dead, "person"), (dead, "person")):
+            found, once = drift.confirmed(now, json.loads(json.dumps(known)))
+            self.assertEqual(how, found["guides"][0].how if found["guides"] else None)
+            known = {drift.ONCE: once}
+
     def test_what_is_repaired_or_waits_for_others_opens_none(self):
         self.run_after(0, symbols=[drift.Found("changed", "x", "repair")], guides=[drift.Found("behind", "x", "wait")])
         self.run_after(48, symbols=[drift.Found("changed", "x", "publish")], guides=[drift.Found("behind", "x", "wait")])
@@ -395,6 +468,7 @@ class Website(Small):
     def setUp(self):
         super().setUp()
         self.write("moved.json", {"OldSave": "Save", "Gone": None})
+        self.write("index.json", [{**r, "c": "IM_ICON_" + r["name"].upper()} for r in json.loads((self.root / "symbols/index.json").read_text())])
         self.out = self.root / "out/site"
         self.make()
 
@@ -440,6 +514,8 @@ class Website(Small):
             ("Save", "the browser", table(lambda rows: rows.remove(next(r for r in rows if r[0] == "Save")))),
             ("Save", "its cell shows another drawing", lambda: self.edit("data/regular-16.json", json.dumps(inner)[1:-1], "")),
             (first, "its cell in the first page shows Wrong", lambda: self.edit("index.html", f'href="/icons/{first}/"', 'href="/icons/Wrong/"')),
+            (first, "its cell in the first page shows nothing", lambda: (self.out / "index.html").write_text("")),
+            (first, "its cell in the first page shows another drawing", lambda: (self.out / "index.html").write_text(re.sub(r'(<a class="cell[^>]*><svg[^>]*>).*?(</svg>)', r"\1\2", (self.out / "index.html").read_text(), count=1))),
             ("Save", "svg/regular/Save.svg", lambda: (self.out / "svg/regular/Save.svg").write_text(svg + " ")),
             ("Save", "svg/regular/Save.svg", lambda: (self.out / "svg/regular/Save.svg").unlink()),
             ("Save", "in the ZIP", pack(lambda files: files.update({"regular/Save.svg": b"x"}))),
@@ -459,14 +535,30 @@ class Website(Small):
 
     def test_a_wrong_export_is_found_in_each_form_by_the_name_of_its_symbol(self):
         every = lambda: [json.loads(line) for line in subprocess.run(["node", ROOT / "tools/browser/every.mjs", self.out, self.root / "symbols", "--text"], capture_output=True, text=True, timeout=60).stdout.splitlines()]
-        self.assertEqual([], every())
+        self.assertEqual([{"looked": sum(len(r["styles"]) for r in json.loads((self.root / "symbols/index.json").read_text()))}], every())
         code = (self.out / "export.js").read_text()
         end = "\n/* Pictures: the browser draws"
         self.assertIn(end, code)
         (self.out / "export.js").write_text(code.replace(end, "\nfor (const kind of Object.values(KINDS)) if (kind.text) { const text = kind.text; kind.text = (d, look) => d.name === 'Save' && d.style === 'regular' ? 'x' : text(d, look); }" + end))
-        found = every()
+        *found, _ = every()
         self.assertEqual({"Save"}, {f["symbol"] for f in found})
         self.assertEqual({"svg", "html", "data", "react", "vue", "svelte", "c", "character", "css", "xaml", "win32"}, {f["form"] for f in found})
+
+    def test_a_form_that_keeps_the_shapes_and_loses_the_drawing_is_found(self):
+        """A line that is gone, another colour, a mask that leads nowhere, another size, a shape out of its group."""
+        run = lambda: [json.loads(line) for line in subprocess.run(["node", ROOT / "tools/browser/every.mjs", self.out, self.root / "symbols", "--text"], capture_output=True, text=True, timeout=60).stdout.splitlines()[:-1]]
+        code, end = (self.out / "export.js").read_text(), "\n/* Pictures: the browser draws"
+        for old, new in (("currentColor", "none"), ('fill=\\"none\\"', 'fill=\\"red\\"'), ('viewBox=\\"0 0 16', 'viewBox=\\"0 0 8'), ("<path", "<g></g><path")):
+            (self.out / "export.js").write_text(code.replace(end, f'\nfor (const kind of Object.values(KINDS)) if (kind.text) {{ const text = kind.text; kind.text = (d, look) => d.name === "Save" ? text(d, look).replace("{old}", "{new}") : text(d, look); }}' + end))
+            found = run()
+            self.assertEqual({"Save"}, {f["symbol"] for f in found}, old)
+            self.assertLessEqual({"svg", "html", "react", "vue", "svelte"}, {f["form"] for f in found}, old)
+        (self.out / "export.js").write_text(code)
+        page = self.out / "icons/Save/index.html"
+        page.write_text(re.sub(r'data-code="\w+"', 'data-code="F8FF"', page.read_text()))
+        self.assertEqual([("Save", "character")], [(f["symbol"], f["form"]) for f in run()])
+        page.write_text(page.read_text().replace('data-c="IM_ICON_SAVE"', 'data-c="IM_ICON_ADD"').replace("F8FF", "E74E"))
+        self.assertEqual([("Save", "c")], [(f["symbol"], f["form"]) for f in run()])
 
     def test_the_live_copy_is_told_by_the_name_of_the_symbol_and_silence_apart(self):
         copy = self.root / "live"

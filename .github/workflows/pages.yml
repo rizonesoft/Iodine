@@ -84,7 +84,10 @@ jobs:
       url: https://iodine.impossibleos.co/
     steps:
       - name: What the website holds now
-        run: curl -fsSL --max-time 60 "https://iodine.impossibleos.co/data/files.json?v=$RANDOM" -o earlier.json || echo '[]' > earlier.json
+        # Without this list nobody would see that a page of a symbol that is gone still stands there. Only a website that never had one goes on without.
+        run: |
+          status=$(curl -sSL --max-time 60 --retry 6 --retry-delay 20 --retry-all-errors "https://iodine.impossibleos.co/data/files.json" -o earlier.json -w '%{http_code}')
+          case "$status" in 200) ;; 404) echo '[]' > earlier.json ;; *) echo "the list of what is published answers $status"; exit 1 ;; esac
       - uses: actions/deploy-pages@v5
       - uses: actions/checkout@v7
         with:

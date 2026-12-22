@@ -187,7 +187,8 @@ for (const kind of ['svg', 'png', 'react', 'vue', 'svelte']) {
 /* The character is one the font has, and only then is there font code. */
 const table = JSON.parse(readFileSync(join(folder, 'data/symbols.json'), 'utf8')).symbols;
 for (const {c, texts, offered} of all) {
-  const code = table.find(s => s[0] === c.name)[7];
+  const code = readFileSync(join(folder, 'icons', c.name, 'index.html'), 'utf8').match(/ data-code="(\w+)"/)?.[1] ?? '';
+  assert.equal(table.find(s => s[0] === c.name)[7] > 0, !!code);
   assert.equal(offered.includes('character'), !!code);
   if (!code) continue;
   assert.equal(texts.character, String.fromCodePoint(parseInt(code, 16)));

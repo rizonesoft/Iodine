@@ -14,12 +14,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import website
+from sync import blob
 
 
 class Browser(unittest.TestCase):
     def test_the_site_in_a_browser(self):
-        codes = [r["codepoint"][2:] for r in json.loads((ROOT / "symbols/index.json").read_text()) if r["codepoint"]]
-        fonts = {"release": "v9.9", "codes": {c: [] for c in codes[::2]} | {"E700": ["GlobalNavigationButton"]}}
+        named = {r["codepoint"][2:]: r["name"] for r in json.loads((ROOT / "symbols/index.json").read_text()) if r["codepoint"]}
+        # Of four symbols the font shows one as it is, one as it was, another drawing and none.
+        kinds = {n: [name for _, name in list(named.items())[n::4]] for n in range(4)}
+        at = {name: code for code, name in named.items()}
+        now = {name: blob(next(p for part in ("", "more/") if (p := ROOT / f"symbols/{part}regular/{name}.20.svg").is_file()).read_bytes()) for name in kinds[0]}
+        fonts = {"release": "v9.9", "codes": {at[name]: [] for n in (0, 1, 2) for name in kinds[n]} | {"E700": ["GlobalNavigationButton"]},
+                 "from": {at[name]: name for n in (0, 1) for name in kinds[n]}, "drawings": now | dict.fromkeys(kinds[1], "0" * 40)}
         with tempfile.TemporaryDirectory() as place:
             website.write(website.Site(ROOT, fonts).build(), Path(place) / "site")
             run = subprocess.Popen(["node", str(ROOT / "tools/browser/check.mjs"), str(Path(place) / "site"), str(ROOT / "symbols")], text=True,

@@ -17,7 +17,8 @@
   "LICENSE": "ed99af0449b8eb6a50c9990879188a1abf6010437c1ad907691e4ecf7a0169d6"
  },
  "docs/use.md": {
-  "site/export.js": "41d9dfc8e4f2cde119b996bc9f52924ce4c11e5b36f9fb1dae2d415a7cc79c79"
+  "site/export.js": "41d9dfc8e4f2cde119b996bc9f52924ce4c11e5b36f9fb1dae2d415a7cc79c79",
+  "symbols/regular/Save.20.svg": "4f4aabd14f97e484c3693a56bce05072e4c088d162f924a8e90adac83241f7e4"
  },
  "CONTRIBUTING.md": {
   ".github/workflows/": "2b01a03a3b85f23abb50d5b6fb1e35ce022029c8899d66c5f403a157a747662c",
