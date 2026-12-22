@@ -39,21 +39,32 @@ title: "TODO-01 -- Iodine"
 
 ## 1. Copy of the symbols that repairs itself
 
+> **Started:** 2026-12-22T19:23:29Z
+
 Impossible SDK draws on, undisturbed. This side fetches; the SDK needs no change and is never written to.
 
 **Phase:** 1
 **Needs:** none
 **Surface:** no
+**Threat model:** Linux (WSL and GitHub's runner), Python 3.13 or newer, git and `gh`. Two runs at once, on one machine or two, are expected, and so is a run killed at any point, a full disk and no network. What the SDK's repository holds is input from outside: names, JSON and SVG are checked before anything is replaced. People who may push to this repository are trusted, but slip: a hand edit, a deletion, a stray file or a link inside `symbols/` is expected and repaired. A person who may push and forges the record on purpose is outside the model.
+
+**Corrected 2026-12-22:** the section asked for a website and for old addresses before §2 builds a website. The record of old names stays here; §2 makes the pages from it and publishes after a sync. The SDK's Icons run starts only when `icons/` or its check changes, so "Icons is green" is read from the newest Icons run over the same `icons/` tree. A workflow that runs this repository's own tests was missing and is added.
+
+What it writes, in `symbols/`: `manifest.json`, `index.json`, `legacy-aliases.json`, `regular/`, `filled/`, `accent/` and `more/` with the same three, all byte for byte; `moved.json`, old names and where they lead; and `sync.json`, the SDK commit and the SHA-256 of every other file. The new copy is built whole in `build/`, checked, and exchanged with the old one in one step, so a run that stops leaves the old copy or the new one, never a mixture. `build/sync.lock` keeps a second run on the machine out, and a push that loses a race starts again from the new `main`.
 
 **Build order:**
 
-1. Write the sync. Done when: the copy equals the SDK commit it names, file by file.
-2. Schedule it. Done when: a new batch arrives without a person.
+1. Write the sync, `tools/sync.py`. Done when: the copy equals the SDK commit it names, file by file.
+2. Write the workflows `.github/workflows/sync.yml` and `.github/workflows/tests.yml`. Done when: a new batch arrives without a person.
 
-- [ ] Copy both parts of `icons/` (`manifest.json`, `index.json`, `legacy-aliases.json` and every published SVG) with `tools/sync.py`, from the newest main commit of Impossible SDK whose Build and Icons runs are green, and record the commit and a digest of each file. Done when: two runs give the same bytes, and a missing, changed, extra or linked file is refused by name with the old copy untouched. Cheaper substitute: a copy by hand.
-- [ ] Run it every hour in `.github/workflows/sync.yml`: commit a new batch, check it and publish. Done when: a batch pushed to the SDK stands on the website without a person, and two runs at once give one commit. Cheaper substitute: a daily run.
-- [ ] Tell drift from news: a file here that differs from the recorded commit is drift and is put back; a newer SDK commit is news and is taken. Done when: a planted edit, a deleted file and a stray file are each repaired in a test, and the run log names them. Cheaper substitute: a check that only reports.
-- [ ] Keep a name for good: a symbol renamed or removed in the SDK keeps its address, with a pointer to the new one. Done when: a planted rename and removal still answer at the old address. Cheaper substitute: a dead link.
+- [ ] Choose the commit in `tools/sync.py`: the newest commit of the SDK's `main` whose newest Build run is green and whose `icons/` tree has a green newest Icons run, and never one older than the commit recorded here. Done when: tests with recorded answers pass over a red, a cancelled, a running and a missing run, keep the present commit when nothing newer is green, and refuse with exit 2 and the copy untouched when GitHub does not answer. Cheaper substitute: the newest commit, green or not.
+- [ ] Read that commit with git and check it in `tools/sync.py`: the drawings must be exactly those `index.json` names, in both parts, styles and sizes. Done when: a missing, an extra, a linked and a damaged file, a name that differs only in case or is no plain name, a broken JSON file, a symbol both files describe differently, and an SVG with anything but plain paths are each refused by name with exit 2 and the old copy untouched. Cheaper substitute: a copy of the folder unread.
+- [ ] Write `symbols/` with `symbols/sync.json` in one exchange. Done when: two runs give the same bytes, a run killed before, between and after the writes leaves a whole copy that the next run accepts, and a second run on the machine waits for the lock. Cheaper substitute: files written over the old ones one at a time.
+- [ ] Tell drift from news in `tools/sync.py`: a file in `symbols/` that differs from the recorded commit is drift and is put back, a newer green commit is news and is taken. Done when: a planted edit, a deleted file, a stray file, a link and an edited `sync.json` are each repaired in a test and named in the log, also when there is no news. Cheaper substitute: a check that only reports.
+- [ ] Keep every name that was ever published in `symbols/moved.json`, with the present name of a renamed symbol, or `null` for one that is gone. A rename is a new name with the same code point, else the same drawing, else the one new name that a Fluent name of the old symbol leads to. Done when: a planted rename of each kind and a removal are recorded, a rename of a rename leads to the last name, a name that comes back leaves the record, and a damaged `moved.json` is restored from the history of this repository. Cheaper substitute: a dead link.
+- [ ] Commit and push a changed copy with `tools/sync.py --push`. Done when: two clones that sync the same batch into one repository leave one commit, only files in `symbols/` are in it, and a run without a change makes none. Cheaper substitute: a push that fails when it loses the race.
+- [ ] Run it every hour in `.github/workflows/sync.yml`, one at a time, and by hand. Done when: a run started by hand on GitHub is green, names the commit, and leaves the copy as it was when there is no news. Cheaper substitute: a daily run.
+- [ ] Run `python3 -m unittest discover -s tests` and the plan check on every push in `.github/workflows/tests.yml`. Done when: its run of this section's commit is green. Cheaper substitute: tests run by hand.
 - [ ] Commit: `sync: symbols of Impossible SDK, copied and repaired`
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0, and the new tests fail when their production change is reverted.
@@ -81,6 +92,8 @@ Looks and works almost like lucide.dev/icons (operator, 2026-12-22), in the look
 - [ ] Change size, colour, accent colour, style and direction for all symbols at once; 16 and 20 pixel drawings are shown as drawn, never scaled into each other. Done when: each setting is seen in the grid and in the export. Cheaper substitute: settings for one symbol.
 - [ ] Open a symbol with a large pixel view, both grids, its styles, names, meaning, code point and related symbols, on a page of its own that search engines can read. Done when: every symbol has its page in the sitemap. Cheaper substitute: a panel without an address.
 - [ ] Everything works by keyboard, by touch and with a screen reader. Done when: the axe check has no finding in both themes and a recorded keyboard run opens, exports and closes a symbol. Cheaper substitute: mouse alone.
+- [ ] Keep the old address of every name in `symbols/moved.json`: a page that leads to the present symbol, or says that it is gone. Done when: a planted rename and removal still answer at the old address in the built site. Cheaper substitute: a dead link.
+- [ ] Publish the site in `.github/workflows/pages.yml`, on a push and after a sync that brought a new batch. Done when: every symbol stands on `https://iodine.impossibleos.co/` and a batch taken by `sync.yml` is published without a person. Cheaper substitute: a publish by hand.
 - [ ] Commit: `site: browser of all symbols`
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0, and the new tests fail when their production change is reverted.

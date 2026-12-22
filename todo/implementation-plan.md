@@ -8,16 +8,16 @@ Format and rules: `todo/README.md`. Run sections with the `process-plan`, `proce
 
 ### Phase 1: Symbols and website
 
-Sections: 5 | Checklist items: 27
+Sections: 5 | Checklist items: 33
 
 | Status | Reference  | Deliverable                                        | Needs | Items |
 | ------ | ---------- | -------------------------------------------------- | ----- | ----- |
-| [ ]    | D01 T01 §1 | Copy of the symbols that repairs itself            | none  | 5     |
-| [ ]    | D01 T01 §2 | Browser of all symbols                             | none  | 7     |
+| [ ]    | D01 T01 §1 | Copy of the symbols that repairs itself            | none  | 9     |
+| [ ]    | D01 T01 §2 | Browser of all symbols                             | none  | 9     |
 | [ ]    | D01 T01 §3 | Exports                                            | none  | 6     |
 | [ ]    | D01 T01 §4 | README, docs and website address                   | none  | 4     |
 | [ ]    | D01 T01 §5 | Drift detection and repair of everything published | none  | 5     |
 
 Progress: 0/5 verified sections, 1 ready to run now.
 
-Checklist: 0/27 items completed (includes Commit items).
+Checklist: 0/33 items completed (includes Commit items).
