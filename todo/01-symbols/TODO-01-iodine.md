@@ -32,7 +32,7 @@ title: "TODO-01 -- Iodine"
 | Order | Section | Deliverable | Depends On | Status |
 | ----- | ------- | ----------- | ---------- | ------ |
 | 1 | §1 | Copy of the symbols that repairs itself | -- | [x] |
-| 2 | §2 | Browser of all symbols | §1 | [ ] |
+| 2 | §2 | Browser of all symbols | §1 | [x] |
 | 3 | §3 | Exports | §2 | [ ] |
 | 4 | §4 | README, docs and website address | §2 | [ ] |
 | 5 | §5 | Drift detection and repair of everything published | §3, §4 | [ ] |
@@ -131,9 +131,12 @@ Looks and works almost like lucide.dev/icons (operator, 2026-12-22), in the look
 - [x] Keep the old address of every name in `symbols/moved.json`: a page that leads to the present symbol, or says that it is gone. Done when: a planted rename and removal still answer at the old address in the built site. Cheaper substitute: a dead link.
 - [x] Everything works by keyboard, by touch and with a screen reader. Done when: `tools/browser/check.mjs` finds no axe fault on the browser with and without panel, a symbol's page, the list and the 404, at desktop and phone width in both themes, sees a planted fault, and a recorded keyboard run finds, opens and closes a symbol and comes back to its cell. Cheaper substitute: mouse alone.
 - [x] Publish with `.github/workflows/pages.yml` on a push and after a sync that brought a new batch, once the tests of the built site pass. One run builds, tests in Chromium, Firefox and WebKit, and deploys that very folder; runs wait for each other, and each takes the newest `main` when it starts, so an old one never comes back. Done when: every symbol stands on `iodine.impossibleos.co`, a run started by `sync.yml` published a batch without a person, the live batch is that of the build, and a failing browser test in a trial run deploys nothing. Cheaper substitute: a publish by hand.
-- [ ] Commit: `site: browser of all symbols`
+- [x] Commit: `site: browser of all symbols`
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0, and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-23 | §2 | d69249f79ddb84e815aba4ce1142b66bf6058ba0
+> **Review:** `docs/reviews/d01-t01-s2.json`
 
 ## 3. Exports
 
