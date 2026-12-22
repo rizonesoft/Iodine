@@ -1,0 +1,27 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:   # sync.yml starts it for the commit it pushed
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: The project's own tests
+        run: python3 -m unittest discover -s tests   # Python fails a run that finds no test
+      - name: The plan
+        run: |
+          python3 scripts/todo-graph.py validate
+          python3 scripts/todo-graph.py plan --check

@@ -3,3 +3,5 @@
 *.ico binary
 *.ttf binary
 *.z binary
+# Copied byte for byte by tools/sync.py
+symbols/** -text

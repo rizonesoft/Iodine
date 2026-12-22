@@ -1,0 +1,40 @@
+name: Sync
+
+# Every hour the symbols are compared with Impossible SDK. What differs from the
+# recorded commit is put back, a newer batch with green checks is taken, and
+# what changed is pushed as one commit. A refusal leaves everything as it was
+# and this run red.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write   # to start the tests: a push made with this token starts nothing by itself
+
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # old names and the last whole record are in the history
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - id: sync
+        run: python3 tools/sync.py --push
+      - name: Test what was pushed
+        if: steps.sync.outputs.commit != ''
+        run: gh workflow run tests.yml --ref main
