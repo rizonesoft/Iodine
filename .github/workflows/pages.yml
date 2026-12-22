@@ -8,6 +8,11 @@ on:
     branches: [main]
     paths: [symbols/**, site/**, identity/**, tools/**, tests/searches.json, .github/workflows/pages.yml]
   workflow_dispatch:
+    inputs:
+      fault:
+        description: "Trial: break the built site, to see that the tests stop it before it is published"
+        type: boolean
+        default: false
   workflow_call:
 
 permissions:
@@ -47,6 +52,9 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npx playwright-core install --with-deps chromium firefox webkit
+      - name: Break it, for a trial
+        if: inputs.fault
+        run: echo 'throw new Error("a planted fault")' > _site/app.js
       - name: Test what will be published
         run: node tools/browser/check.mjs _site symbols
       - uses: actions/upload-pages-artifact@v5
