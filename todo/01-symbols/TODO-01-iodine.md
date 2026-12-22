@@ -195,6 +195,8 @@ What a person sees is what they get: the size, colour and style they chose.
 
 ## 4. README, docs and website address
 
+> **Started:** 2026-12-22T22:21:00Z
+
 The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns the shared kit; what it lacks for a symbol site is written here and offered to it.
 
 **Phase:** 1
@@ -230,6 +232,8 @@ The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns 
 
 ## 5. Drift detection and repair of everything published
 
+> **Started:** 2026-12-22T23:20:01Z
+
 §1 holds the copy of the drawings. This section holds everything made from it.
 
 **Phase:** 1
@@ -244,6 +248,7 @@ The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns 
 - The token of a workflow cannot change the description and the topics of a repository. They are compared with `family.json`; a difference becomes an issue, and `python3 tools/drift.py --repair` on the operator's computer writes them with their own right.
 - Impossible Fonts keeps the very SVG files a font was built from in its repository at the tag of the release (`families/iodine/source/sdk/icons/regular/<Name>.20.svg`), and `iodine-map.json` says which code points come from them. So each symbol is one of four: the font has the present drawing, an older one, a drawing from another set, or none. This is compared by the digest git keeps, with one request.
 - Every export of every symbol cannot be made in a browser every six hours: that is about 100,000 files. Each export is a function of the drawing and the settings, tested in §3. So the proof has two parts: for each symbol the page, the cell, the list, the sitemap, the data and the SVG files by digest, in the built website and, through `tools/live.py`, in the live one; and the export code itself, run in Node for each symbol in each text format, with one symbol in each picture format in a browser.
+- GitHub answered "too many requests" after 8,748 files in 36 seconds. The live copy is read at 40 files a second, about six minutes for all, and a file that was not read is unreachable, never equal and never changed.
 - A guide is compared through `docs/sources.json`: each guide or part names the files it speaks of with their digest when a person or an agent last read the text against them. A changed source makes the guide stale until it is read again and the digest is written with `tools/drift.py --read <guide>`. Links are asked with a limit of 20 seconds; one that fails is asked again in the next run before it becomes an issue.
 - The operator's own shortcuts are checked by `tools/shortcuts.py --check` on their computer at each start of a run, because GitHub cannot see them.
 
