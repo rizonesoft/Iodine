@@ -1,0 +1,33 @@
+{
+  "title": "Iodine implementation plan",
+  "acceptance": "Anyone finds the symbol they need in seconds and takes it away as SVG, PNG, code or font, and nothing here ever differs from what Impossible SDK drew.",
+  "phases": {
+    "0": "Repository and tooling",
+    "1": "Symbols and website",
+    "99": "Manual, operator only"
+  },
+  "needs": [
+    "windows-host",
+    "arm64-host",
+    "display-session",
+    "office",
+    "libreoffice",
+    "store-account",
+    "attended",
+    "owner-decision",
+    "third-party",
+    "operator"
+  ],
+  "probes": {
+    "windows-host": [
+      "python3",
+      "tools/windows_host.py",
+      "windows"
+    ],
+    "display-session": [
+      "python3",
+      "tools/windows_host.py",
+      "desktop"
+    ]
+  }
+}

@@ -1,0 +1,612 @@
+{
+  "files": {
+    ".agents/hooks.json": {
+      "kit": "todo",
+      "sha256": "e0bd4b86ad2ee34ea9d2e6e28438aa1addde7921f22b0572a39e6dd126dacfd1"
+    },
+    ".agents/rules/agy-output-and-safety.md": {
+      "kit": "base",
+      "sha256": "4d75ea74d37c7569034659f3195bc31a2b9f0bfc25056379548f07de5c5bbc01"
+    },
+    ".agents/skills/add-todo/SKILL.md": {
+      "kit": "todo",
+      "sha256": "6a4c1690fb303cc249dd11693e162d460e51e90b455f85303c805936be9ce6de"
+    },
+    ".agents/skills/authoring-skills/SKILL.md": {
+      "kit": "base",
+      "sha256": "d1cef6252285fa9d4957b52341c90d110e6789ede52996190094989be5b5db71"
+    },
+    ".agents/skills/authoring-skills/references/skill-layout-checklist.md": {
+      "kit": "base",
+      "sha256": "c9e93eb46ed8d3754b227845ddb98f3704cbf9816f8eee13d1c1c514c2b7b327"
+    },
+    ".agents/skills/create-todo/SKILL.md": {
+      "kit": "todo",
+      "sha256": "217967de857435733d09b02f014309554bef12e136cfbe1b55b6f2c73b3ec87a"
+    },
+    ".agents/skills/create-todo/todo-template.md": {
+      "kit": "todo",
+      "sha256": "1ca9cbd6923420d630dd2c4b2dc9e3108770a9f94c74d45a12807df0feba65a2"
+    },
+    ".agents/skills/groom-plan/SKILL.md": {
+      "kit": "todo",
+      "sha256": "c09a77ee63d40a7c9e1b5ad3ded492562740ec6a41b06e4491eee52f07927447"
+    },
+    ".agents/skills/independent-review/SKILL.md": {
+      "kit": "reviewer",
+      "sha256": "c65b39005b3f0045bd00c652aef393bdc1570aca0b073fefcac007d75cc894fc"
+    },
+    ".agents/skills/local-tool-safety/SKILL.md": {
+      "kit": "base",
+      "sha256": "e704487c2ef1a9ec9581f53f643a127f3dec13c69dd4a6e06938901f3ffd6e8e"
+    },
+    ".agents/skills/local-tool-safety/references/local-tool-capability-safety.md": {
+      "kit": "base",
+      "sha256": "8e006ccd58132dfec856961b1b2a728b6da32de725ffcbd396d7bf58558e0924"
+    },
+    ".agents/skills/process-phase/SKILL.md": {
+      "kit": "todo",
+      "sha256": "ad8eb7564d50b2a351c6bddfded822e45863cb9e6244d9682831a35b7e60d738"
+    },
+    ".agents/skills/process-plan/SKILL.md": {
+      "kit": "todo",
+      "sha256": "0bf48ad6cf820b819efa088d6e8d80331f34bfe22f94f29b216a82d65ddabc09"
+    },
+    ".agents/skills/process-todo-file/SKILL.md": {
+      "kit": "todo",
+      "sha256": "051945482c367c4392320b336823427cf3cf263b55121d9b445665941bfec251"
+    },
+    ".agents/skills/process-todo-section/SKILL.md": {
+      "kit": "todo",
+      "sha256": "2a0c9d4f65d2f29241e3186dc56a3f14af7a354561fa92ccf6dda9a4384cca11"
+    },
+    ".agents/skills/project-launchers/SKILL.md": {
+      "kit": "launchers",
+      "sha256": "3c3cd0cc84503ac713e7682a60231f6d9ae0cd30f118b2aebe20a02317dcddcb"
+    },
+    ".agents/skills/review-todo-section/SKILL.md": {
+      "kit": "todo",
+      "sha256": "fcec230d96b20808f6bf559f5c10924def0337aee7384a695e6c971a157b8c86"
+    },
+    ".agents/skills/unattended-run/SKILL.md": {
+      "kit": "unattended",
+      "sha256": "2f367a98e25785b9f7cc98ee32f53b1201940d6647bbdf1f0524c1f3b9a5c54c"
+    },
+    ".claude/agents/code-explorer.md": {
+      "kit": "base",
+      "sha256": "62a2c6f7802162fe03b87d47cf878fbfc6116bc17c8ee25967a150d6cf9a58f1"
+    },
+    ".claude/agents/debug-evidence.md": {
+      "kit": "base",
+      "sha256": "fb0a98b9189b2197ec5d3fd2b26d573edb3db3c5780d361b587ba1475a15dfbf"
+    },
+    ".claude/agents/git-runner.md": {
+      "kit": "base",
+      "sha256": "8758b028da02878da61a450a997b1acfbf906db7c4d630eff6dd16ff9df35d46"
+    },
+    ".claude/agents/mutation-tester.md": {
+      "kit": "base",
+      "sha256": "d122feb11090af12eee827f01df9d6a43b003faa72a4d19d81f25c559def1148"
+    },
+    ".claude/agents/test-runner.md": {
+      "kit": "base",
+      "sha256": "0be2595ce352a755c94df5213260a0f84ba94001ea9b092f3d997918ff313494"
+    },
+    ".claude/rules/claude-output-and-safety.md": {
+      "kit": "base",
+      "sha256": "6046178de08cdaaad8fdc93418f60efefbc8880fe0f9040f02ea8fdc0828c9bc"
+    },
+    ".claude/settings.json": {
+      "kit": "todo",
+      "sha256": "885269c2d5e2ea5643bb28c47f002c34cca343360eea4f6b1498f7f25ebe2d9d"
+    },
+    ".claude/skills/add-todo/SKILL.md": {
+      "kit": "todo",
+      "sha256": "e7a720cd4ef5e2bf1e03666d1f544b2d20dbaa9b09583ae5ff7aab924048936a"
+    },
+    ".claude/skills/authoring-skills/SKILL.md": {
+      "kit": "base",
+      "sha256": "d1cef6252285fa9d4957b52341c90d110e6789ede52996190094989be5b5db71"
+    },
+    ".claude/skills/authoring-skills/references/skill-layout-checklist.md": {
+      "kit": "base",
+      "sha256": "c9e93eb46ed8d3754b227845ddb98f3704cbf9816f8eee13d1c1c514c2b7b327"
+    },
+    ".claude/skills/create-todo/SKILL.md": {
+      "kit": "todo",
+      "sha256": "77ae01416114e24ddea2c34ae8300cd0c268cbef89f2beeebc5b8aa56b9fe283"
+    },
+    ".claude/skills/create-todo/todo-template.md": {
+      "kit": "todo",
+      "sha256": "1ca9cbd6923420d630dd2c4b2dc9e3108770a9f94c74d45a12807df0feba65a2"
+    },
+    ".claude/skills/groom-plan/SKILL.md": {
+      "kit": "todo",
+      "sha256": "5653be4f90f8df2131305fadab99b684b70bee8ac94aabb75feaea98671f2f2f"
+    },
+    ".claude/skills/independent-review/SKILL.md": {
+      "kit": "reviewer",
+      "sha256": "73273274648c7d7f97b4a81d6ea7698835bc2eb54ef66d21887dda14d1c50abb"
+    },
+    ".claude/skills/local-tool-safety/SKILL.md": {
+      "kit": "base",
+      "sha256": "e704487c2ef1a9ec9581f53f643a127f3dec13c69dd4a6e06938901f3ffd6e8e"
+    },
+    ".claude/skills/local-tool-safety/references/local-tool-capability-safety.md": {
+      "kit": "base",
+      "sha256": "8e006ccd58132dfec856961b1b2a728b6da32de725ffcbd396d7bf58558e0924"
+    },
+    ".claude/skills/process-phase/SKILL.md": {
+      "kit": "todo",
+      "sha256": "7994a3baf19be2209a5ebae118fe2ca93063b4d12a2f9447df8bca739d1073b9"
+    },
+    ".claude/skills/process-plan/SKILL.md": {
+      "kit": "todo",
+      "sha256": "084f7abe4f28e3ca8452e7cfe1402e00a7a18ae53efdb2e4b3c8f4f569d05e09"
+    },
+    ".claude/skills/process-todo-file/SKILL.md": {
+      "kit": "todo",
+      "sha256": "d4f63dfbccce1c8cf56ab3d0d990965923465db1fbc9f9978d7a8626237d5a17"
+    },
+    ".claude/skills/process-todo-section/SKILL.md": {
+      "kit": "todo",
+      "sha256": "b9016281a9ae833d5d665de3c17a4a9af1dde055b95e52540518aac4690b9de8"
+    },
+    ".claude/skills/project-launchers/SKILL.md": {
+      "kit": "launchers",
+      "sha256": "3c3cd0cc84503ac713e7682a60231f6d9ae0cd30f118b2aebe20a02317dcddcb"
+    },
+    ".claude/skills/review-todo-section/SKILL.md": {
+      "kit": "todo",
+      "sha256": "3c5eebd22c3b2ada8e6fd04bdb1118f66a5bbd6dff6b50110bc8842090bea671"
+    },
+    ".claude/skills/unattended-run/SKILL.md": {
+      "kit": "unattended",
+      "sha256": "ba77ec74b61be4fb66bde78462a70f4c2dca3d43cdcbf1427c905b6170076846"
+    },
+    ".codex/hooks.json": {
+      "kit": "todo",
+      "sha256": "c67e7762d0970280c653a74601012d01971d05f677182ae70e4eda0aa783c150"
+    },
+    ".codex/rules/codex-output-and-safety.md": {
+      "kit": "base",
+      "sha256": "75543e9b5643ab055286e52408308702cdfa13fa517d849a94b0f6e9cd9d0563"
+    },
+    ".codex/skills/add-todo/SKILL.md": {
+      "kit": "todo",
+      "sha256": "4255174557097c5f51a1567463474c9cde55d1cb6ea7ea98c4d925ccab95213c"
+    },
+    ".codex/skills/add-todo/agents/openai.yaml": {
+      "kit": "todo",
+      "sha256": "10f4e74071565e9d22d897317fd437c52dcbc50f1825c007ffa7b21eabf2ec31"
+    },
+    ".codex/skills/authoring-skills/SKILL.md": {
+      "kit": "base",
+      "sha256": "d1cef6252285fa9d4957b52341c90d110e6789ede52996190094989be5b5db71"
+    },
+    ".codex/skills/authoring-skills/agents/openai.yaml": {
+      "kit": "base",
+      "sha256": "7af743e7b0ffb56c59bb1b0324023bcb26a929a87c3dcae94e6b0ce564beda35"
+    },
+    ".codex/skills/authoring-skills/references/skill-layout-checklist.md": {
+      "kit": "base",
+      "sha256": "c9e93eb46ed8d3754b227845ddb98f3704cbf9816f8eee13d1c1c514c2b7b327"
+    },
+    ".codex/skills/create-todo/SKILL.md": {
+      "kit": "todo",
+      "sha256": "9c3e054cbe8d54ed5b1b1def68de74598ad2aa07d71ca4ea2745f9e33f084079"
+    },
+    ".codex/skills/create-todo/agents/openai.yaml": {
+      "kit": "todo",
+      "sha256": "2fc02a335ba48ae09ff3ff0e67752b11a0a2589e0acd40457b28d3b41bf70455"
+    },
+    ".codex/skills/create-todo/todo-template.md": {
+      "kit": "todo",
+      "sha256": "1ca9cbd6923420d630dd2c4b2dc9e3108770a9f94c74d45a12807df0feba65a2"
+    },
+    ".codex/skills/groom-plan/SKILL.md": {
+      "kit": "todo",
+      "sha256": "b632b7f46e167c61dbb4cff29fc189c2607c20360b89e952b36b2b0b22c64db5"
+    },
+    ".codex/skills/groom-plan/agents/openai.yaml": {
+      "kit": "todo",
+      "sha256": "c916268701c3e849a74f161aef7d0900e3b1cd1252a748b5fb5e84ab7e2b5521"
+    },
+    ".codex/skills/independent-review/SKILL.md": {
+      "kit": "reviewer",
+      "sha256": "73273274648c7d7f97b4a81d6ea7698835bc2eb54ef66d21887dda14d1c50abb"
+    },
+    ".codex/skills/independent-review/agents/openai.yaml": {
+      "kit": "reviewer",
+      "sha256": "5cbf4298c05441c2e61f3e0556c2a87ac283bbc32b144b2f88f57ddcac81fbbe"
+    },
+    ".codex/skills/local-tool-safety/SKILL.md": {
+      "kit": "base",
+      "sha256": "e704487c2ef1a9ec9581f53f643a127f3dec13c69dd4a6e06938901f3ffd6e8e"
+    },
+    ".codex/skills/local-tool-safety/agents/openai.yaml": {
+      "kit": "base",
+      "sha256": "7bbd3565cbd7c84c449ae67001faaa0ec14c014147493383fa43b5d29a4f6725"
+    },
+    ".codex/skills/local-tool-safety/references/local-tool-capability-safety.md": {
+      "kit": "base",
+      "sha256": "8e006ccd58132dfec856961b1b2a728b6da32de725ffcbd396d7bf58558e0924"
+    },
+    ".codex/skills/process-phase/SKILL.md": {
+      "kit": "todo",
+      "sha256": "871844a590cd7b2de7a64a5797111840f01d4064d4fe4b7a5ffd7297fa1ad1e9"
+    },
+    ".codex/skills/process-phase/agents/openai.yaml": {
+      "kit": "todo",
+      "sha256": "3d30689cf63c35d86d03c1f22327d7672e0b5c6c5c18509f6b18b66ff474950d"
+    },
+    ".codex/skills/process-plan/SKILL.md": {
+      "kit": "todo",
+      "sha256": "1aa701eba1f97225bc567c82abc3c0c52b896923e26fea23e64d9e32919d669a"
+    },
+    ".codex/skills/process-plan/agents/openai.yaml": {
+      "kit": "todo",
+      "sha256": "af9480f4d877cec847165f2480fbaa4c9d05c511e907f966186a6304dda0e557"
+    },
+    ".codex/skills/process-todo-file/SKILL.md": {
+      "kit": "todo",
+      "sha256": "b046229259cbb7add14e9a7f249acd92de513ce492e652843ba423305a285636"
+    },
+    ".codex/skills/process-todo-file/agents/openai.yaml": {
+      "kit": "todo",
+      "sha256": "3a82ce126017f9e4f59f70a3ea79ebeb421168f1e2f41699bcb495800cfb96fe"
+    },
+    ".codex/skills/process-todo-section/SKILL.md": {
+      "kit": "todo",
+      "sha256": "fa827999935486d5373cd26ea47f1011e9f4835396fe4f608c817949f53a9c6c"
+    },
+    ".codex/skills/process-todo-section/agents/openai.yaml": {
+      "kit": "todo",
+      "sha256": "1217025e7c4f62e958870ba59357b2a46cdded23d9817ef2a19485aea5ab60ac"
+    },
+    ".codex/skills/project-launchers/SKILL.md": {
+      "kit": "launchers",
+      "sha256": "3c3cd0cc84503ac713e7682a60231f6d9ae0cd30f118b2aebe20a02317dcddcb"
+    },
+    ".codex/skills/project-launchers/agents/openai.yaml": {
+      "kit": "launchers",
+      "sha256": "e6f7c1b06eee37ccb4998a723756ceca674d838ed8602d32b30cab2d901c621e"
+    },
+    ".codex/skills/review-todo-section/SKILL.md": {
+      "kit": "todo",
+      "sha256": "daf3791216f98a849bd83691d731c7c22c7b5fa5e31f359e5ff00bc9f38cf1dc"
+    },
+    ".codex/skills/review-todo-section/agents/openai.yaml": {
+      "kit": "todo",
+      "sha256": "116f9fb393b30931ec41fe9f51d289b18257f8435467083ab2df039f6e682dde"
+    },
+    ".codex/skills/unattended-run/SKILL.md": {
+      "kit": "unattended",
+      "sha256": "73ab237063ae3bba76587559e09c07228f5abe279508881193704c7d0342a7cc"
+    },
+    ".codex/skills/unattended-run/agents/openai.yaml": {
+      "kit": "unattended",
+      "sha256": "7e4bd59fe61987e971a62858f54781420e0e33080279418ea736c0df0c300f7b"
+    },
+    ".conclave/.gitignore": {
+      "kit": "base",
+      "sha256": "a290913967c7e58b66225fd192d1978fb47ef817cd9f2957ecc90810e8948842"
+    },
+    ".conclave/launchers.json": {
+      "kit": "launchers",
+      "sha256": "fcae8e59d0a5ae42e9957aa574a16ed81d35a24649ce274edc0227950f2c0317"
+    },
+    ".conclave/local.example.toml": {
+      "kit": "base",
+      "sha256": "c31df2126d2d45dfc9e7b7281f8ffbfe1bef862f5c962a8f065008cee835fb2b"
+    },
+    ".conclave/local_settings.py": {
+      "kit": "base",
+      "sha256": "a97787a47cfe41b0984dc1afa821371ecc38e5624b54682c12a5265ee37e4c71"
+    },
+    ".conclave/reviewers.toml": {
+      "kit": "reviewer",
+      "sha256": "2e70bd0e31192550125f73d311b6a2275a1f72de77c09068335a017116ae54f1"
+    },
+    ".conclave/unattended.json": {
+      "kit": "unattended",
+      "sha256": "9f9a26216d886ea6173803574dad57f53fcb4d8045b87d9ae96c6181f021064d"
+    },
+    ".github/workflows/pre-commit-commits.yml": {
+      "kit": "todo",
+      "sha256": "a4b5bf5f6177f56a8637796d39f09b05c30568c4c87220c9b7adf258a6b9bebc"
+    },
+    "AGENTS.md": {
+      "kit": "base",
+      "sha256": "28c7e147cc92a826b0e6ba4b182a068e501eeb001ea824f91c59bc1d201ef1ad"
+    },
+    "CLAUDE.md": {
+      "kit": "base",
+      "sha256": "063c4195c458751f241fcc46f4a73f565e2c5914ff919bbcf3edbd81471bf4a3"
+    },
+    "CODEX.md": {
+      "kit": "base",
+      "sha256": "901cdb68c6a1d7b65fd0b923f0936d0209f8c71d743f5908de9a9271ca59f39a"
+    },
+    "GEMINI.md": {
+      "kit": "base",
+      "sha256": "ab609f860a6d9ce928635c76d3b6df02faac27c19283414dcd2ddc747fced325"
+    },
+    "docs/agent-skills-and-rules-structure.md": {
+      "kit": "base",
+      "sha256": "82e7937cd3a6a2a7af0ab453a75d2c11d99222170b9cfcc1807db402ec015373"
+    },
+    "docs/completion-review-prompt.md": {
+      "kit": "reviewer",
+      "sha256": "9e4b575e6d2f79e92158bdb48b60ef5a8e4512446b6791b34d306d732cd2f814"
+    },
+    "docs/design-check-prompt.md": {
+      "kit": "todo",
+      "sha256": "2fdb4252fbce9e229af8a065a9d40222e78b6bec59e00b2042fd4be4082c378b"
+    },
+    "docs/launchers.md": {
+      "kit": "launchers",
+      "sha256": "a9b00b4093b69999cfec1966e53660cf4483150389bc468eb8922ae6dc9efbe9"
+    },
+    "docs/plan-review-prompt.md": {
+      "kit": "reviewer",
+      "sha256": "610a50d58260f61806ce085190443567639332004ffb2f1bc016c783e60b6f0d"
+    },
+    "docs/reconciliation-review-prompt.md": {
+      "kit": "reviewer",
+      "sha256": "2e4c61c35ffbcbe9c4b6217bd3b8169722247498434fd0b6fcaad54c3b0015b9"
+    },
+    "docs/review-round-prompt.md": {
+      "kit": "reviewer",
+      "sha256": "991ac1e9be318a62e3be86e4fe250623457f242a7bcf9f9f468973e8437a2378"
+    },
+    "docs/todo-workflow.md": {
+      "kit": "todo",
+      "sha256": "cfa7be8dd2f3a87b55d1b711f4b5e7b9ffba1dc59aaa14bc3dcc766c688a84bd"
+    },
+    "docs/unattended-prompt.md": {
+      "kit": "unattended",
+      "sha256": "c26bba11e2b5e3acfb79ce36cd2ac93d3801fdcf1b4a0afe5062b53968fc32f1"
+    },
+    "docs/unattended-run.md": {
+      "kit": "unattended",
+      "sha256": "4e8dd763d23a92de06a29d2dce5fdb2689be421aebcd3864888a281b1915a310"
+    },
+    "scripts/campaign-icon.py": {
+      "kit": "launchers",
+      "sha256": "43faee0efd7c47781bd932647bc170e92c6bfb941c24e0224f055cdcf3f67517"
+    },
+    "scripts/campaign_guard.py": {
+      "kit": "todo",
+      "sha256": "30b746f92c7623deed719cde04d12aaf34be24ba12cb93202046138de8c19fc0"
+    },
+    "scripts/ci_status.py": {
+      "kit": "todo",
+      "sha256": "7d18d4061f61e89d98bfb03670a8f194549b823d1083e5e86c090cecf03a2026"
+    },
+    "scripts/codex-campaign-hook.py": {
+      "kit": "todo",
+      "sha256": "b11e79e49a9aa484587f1c5ffa8155388639c50c814359f06b42a8f28019c27b"
+    },
+    "scripts/codex-hook-trust.py": {
+      "kit": "todo",
+      "sha256": "950c3232aa055056d00f9cd14facdda655b4ac23552de28f743de4e4ba080e54"
+    },
+    "scripts/design-lint.py": {
+      "kit": "base",
+      "sha256": "a33c86afab869c5272b2b0982842e7391d7bb0ec73b45a6078d598275c1b3e50"
+    },
+    "scripts/hooks/pre-commit": {
+      "kit": "todo",
+      "sha256": "9cee5587ab6780caa65bea777b11143d8d60f4767613b6ce54de1989703176cc"
+    },
+    "scripts/lib/ShellLink.cs": {
+      "kit": "launchers",
+      "sha256": "581e2afc26e80d89020830b19d3238dfef87b01ca5dd4222e48e928ad265bd05"
+    },
+    "scripts/lib/launchers.py": {
+      "kit": "launchers",
+      "sha256": "7860537e5f7d1113cb3a3e90d76a792ae817b903becf7bbb702a96c0c450557b"
+    },
+    "scripts/lib/todo_graph.py": {
+      "kit": "todo",
+      "sha256": "8da2369f8658aef5d0ca0bb0f19c8f0261c8a401fb85b23b029bd68e98dd8c0b"
+    },
+    "scripts/lib/unattended.py": {
+      "kit": "unattended",
+      "sha256": "a24c5300ced093541cef2a545cae9ab1c9829f1fe5d54a3dbb83db90cae5f171"
+    },
+    "scripts/merge_prs.py": {
+      "kit": "todo",
+      "sha256": "31de9bb05a59d3803084786c69332de28d70fe98fc9aec239ccc1153a6d60559"
+    },
+    "scripts/project-shortcuts.ps1": {
+      "kit": "launchers",
+      "sha256": "4093cd2ba7df26931580eb403820e30dfc61b95a1cefaaf2a223aa388ee7fbc6"
+    },
+    "scripts/review-census.py": {
+      "kit": "reviewer",
+      "sha256": "e2af4dd10493b6533448e8a2d77708f260f5fb9dc762dd6e0071aabc6c427526"
+    },
+    "scripts/review-dispatch.py": {
+      "kit": "reviewer",
+      "sha256": "87139dc4d7bf697ac54bf541e2d27b11efe89cb442be27bab2608437d2d20ba4"
+    },
+    "scripts/review-prompt.py": {
+      "kit": "reviewer",
+      "sha256": "457101fe1e952cb4ba91e3984492bc7aecd54e819fe33713fa764b72ca905b10"
+    },
+    "scripts/review_layout.py": {
+      "kit": "reviewer",
+      "sha256": "21dbe7a0e586ed6ce551f0fc920ddbe0f12140be4c3a8601cd90b4ef6a700798"
+    },
+    "scripts/review_pin.py": {
+      "kit": "reviewer",
+      "sha256": "69fbeceb76dc9116e56d9a1dd7401c348c9d1bac9e86615130de3eeddb2e50af"
+    },
+    "scripts/tests/test_agy_stall.py": {
+      "kit": "unattended",
+      "sha256": "5221276d21d1b7584bcce2cd5573ce11dd1d3a394b3cb4e2a97813c307810217"
+    },
+    "scripts/tests/test_campaign_icon.py": {
+      "kit": "launchers",
+      "sha256": "38dd9ab180d6a0a9134fb6f4773c617a804bd77f940a7b1e37a9d88ccc0836d6"
+    },
+    "scripts/tests/test_design_lint.py": {
+      "kit": "base",
+      "sha256": "8d825271d820ba3db99c60619bd056dd0408c3e9f79ffbedd759b7c625be0811"
+    },
+    "scripts/tests/test_document.py": {
+      "kit": "unattended",
+      "sha256": "00ada293ceb0777a6d10dde56abf2de19603702e92550570dd3c2f4d3f40288c"
+    },
+    "scripts/tests/test_launchers.py": {
+      "kit": "launchers",
+      "sha256": "441f377936a54f64263d74d1951e2ee13f87f9af365b5232d959307c868f4dd8"
+    },
+    "scripts/tests/test_preflight.py": {
+      "kit": "unattended",
+      "sha256": "c8843c918856cee771d02c0c55c8a5b810703246a4526f35a923287033a557d9"
+    },
+    "scripts/tests/test_project_shortcuts.py": {
+      "kit": "launchers",
+      "sha256": "8d01bddc7b7cfb7f75f1e3a2046f7af5ef222e7a0762fab5bbf02fb52356426b"
+    },
+    "scripts/tests/test_review_census.py": {
+      "kit": "reviewer",
+      "sha256": "2d3a4bcdd7c298c40da6113f98fdecffdb58814415cb07d3769a49c796fc7855"
+    },
+    "scripts/tests/test_review_dispatch.py": {
+      "kit": "reviewer",
+      "sha256": "7781a8a722cd2c6f304d52205785557f2350e25a5f6463a8499e4042c15cd2b1"
+    },
+    "scripts/tests/test_review_ledger.py": {
+      "kit": "reviewer",
+      "sha256": "fe48213a8675674d94fb31f5c6b5aa4205fc387b423ffcdf8224f81533e7d143"
+    },
+    "scripts/tests/test_review_pin.py": {
+      "kit": "reviewer",
+      "sha256": "1efc7586e4284d4df5455fddba960e166353f78941e7f0f31173c120df2cb3e6"
+    },
+    "scripts/tests/test_review_prompt.py": {
+      "kit": "reviewer",
+      "sha256": "b29033a3441107ae3b9badbd3a5e2f2ec90a576f09bcf1501523f4b065207150"
+    },
+    "scripts/tests/test_run.py": {
+      "kit": "unattended",
+      "sha256": "7a7125d5f4c86bc925af637c0fe51ff791f364067562820c5cf16fa2c0178c11"
+    },
+    "scripts/tests/test_shortcut.py": {
+      "kit": "unattended",
+      "sha256": "624379f83f65d3a9587d9332d53e69d6ea8c5e859f234544cc54be602a607138"
+    },
+    "scripts/tests/test_three_pass.py": {
+      "kit": "reviewer",
+      "sha256": "13daa2377cb5e7095a248fae2cdbc14605b64364d9e582be1707da8564dc80cb"
+    },
+    "scripts/tests/test_unattended.py": {
+      "kit": "unattended",
+      "sha256": "24b7c345488e7b5b7bbebc765e49d4cadae3749b753bb1cf8823c451f15b3ee4"
+    },
+    "scripts/tests/test_writer_model.py": {
+      "kit": "unattended",
+      "sha256": "1dee6062242c41ed359d1d244477f7b7d4c6d2784610679a0af9ed4b9189568e"
+    },
+    "scripts/tests/test_writer_scorecard.py": {
+      "kit": "reviewer",
+      "sha256": "60d347fbed74ef3208e56f429833868c7308f04ce567fb7929bcc367aa9ccb30"
+    },
+    "scripts/todo-graph.py": {
+      "kit": "todo",
+      "sha256": "74dd1f380e5080a10210da63f1afc1f095f07159fbc9b2a9bcdf35dd60f975a7"
+    },
+    "scripts/unattended-preflight.py": {
+      "kit": "unattended",
+      "sha256": "e03babba088a2d9982799f2bcd777d504ef256db8fa60ef2a5b65e68c6019405"
+    },
+    "scripts/unattended-run.py": {
+      "kit": "unattended",
+      "sha256": "317ca1d0c8bf29509127f000db7a37eda09ddbac9ec386bafcfc210c48f8760b"
+    },
+    "scripts/unattended-shortcut.ps1": {
+      "kit": "unattended",
+      "sha256": "35c88e17f6d693e95071c1fb46915023a7feadf969561a2a5519631ec6859cb2"
+    },
+    "scripts/verify-agent-tiers.mjs": {
+      "kit": "base",
+      "sha256": "16d115a8723eb330b47333aced6e5027ba6d804487beda5969af94e62abd7191"
+    },
+    "scripts/writer-scorecard.py": {
+      "kit": "reviewer",
+      "sha256": "5c74face1220c87e896485f39744e7fab781f0af661311940186ab030eddda54"
+    },
+    "todo/README.md": {
+      "kit": "todo",
+      "sha256": "bff72c17866ea2f8f7e04ecc9faa75663552f686de9cb8ea2268cf39fbe7dca7"
+    },
+    "todo/TODO-00-INDEX.md": {
+      "kit": "todo",
+      "sha256": "ca0b7f2b042a84c378dc6f198c1f6ae0ca9620fd93dea7586512a2fc13053e38"
+    },
+    "todo/findings.md": {
+      "kit": "todo",
+      "sha256": "f3fd37aaf269561a9e9d42b6ab3657c3ced4420257aa5c6d0060c176e454c5a1"
+    },
+    "todo/plan.json": {
+      "kit": "todo",
+      "sha256": "945bfc3ea277e24615c67a7d294048ce50d0257aaf4adb20b476936372001eb5"
+    },
+    "todo/templates/TODO-template.md": {
+      "kit": "todo",
+      "sha256": "1ca9cbd6923420d630dd2c4b2dc9e3108770a9f94c74d45a12807df0feba65a2"
+    }
+  },
+  "kits": {
+    "base": {
+      "agents": [
+        "agy",
+        "claude",
+        "codex"
+      ],
+      "host": null,
+      "sdk_commit": "42cda31ae531e1770f906789bb84b222a6402afc"
+    },
+    "launchers": {
+      "agents": [
+        "agy",
+        "claude",
+        "codex"
+      ],
+      "host": null,
+      "sdk_commit": "42cda31ae531e1770f906789bb84b222a6402afc"
+    },
+    "reviewer": {
+      "agents": [
+        "agy",
+        "claude",
+        "codex"
+      ],
+      "host": null,
+      "sdk_commit": "eb3920245d4a91546e254f97a00baa388f41e80d"
+    },
+    "todo": {
+      "agents": [
+        "agy",
+        "claude",
+        "codex"
+      ],
+      "host": null,
+      "sdk_commit": "eb3920245d4a91546e254f97a00baa388f41e80d"
+    },
+    "unattended": {
+      "agents": [
+        "agy",
+        "claude",
+        "codex"
+      ],
+      "host": null,
+      "sdk_commit": "eb3920245d4a91546e254f97a00baa388f41e80d"
+    }
+  },
+  "schema_version": 1
+}
