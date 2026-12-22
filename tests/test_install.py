@@ -19,7 +19,7 @@ class Install(unittest.TestCase):
                 "npx": f'[ "$2" = install ] && exit 0\necho x >> {place}/tries\n'
                        f'flock -n {place}/lock true || {{ echo locked >> {place}/said; exit 100; }}\n'
                        f'[ $(wc -l < {place}/tries) = 1 ] && flock {place}/lock sleep 30\nexit 0',
-                "sudo": f'echo "$@" >> {place}/root\nexec "$@"', "dpkg": "exit 0",
+                "sudo": f'echo "$@" >> {place}/root\nexec "$@"', "dpkg": "exit 0", "id": "echo 1000",
             }.items():
                 (place / name).write_text(f"#!/bin/sh\n{text}\n")
                 (place / name).chmod(0o755)

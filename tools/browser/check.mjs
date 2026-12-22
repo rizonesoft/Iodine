@@ -77,6 +77,12 @@ const telling = (page, where) => async text => {
   await page.waitForFunction(([s, text]) => document.querySelector(s).textContent.includes(text), [where, text]);
   assert.deepEqual(await faults(page), [], text);
 };
+/* The only way to take a file: it arrives, the words that stood there make room for its name, and that state is checked like any other. */
+const taking = (page, where) => async act => {
+  const [file] = await Promise.all([page.waitForEvent('download'), act()]);
+  await telling(page, where)(`Handed to the browser: ${file.suggestedFilename()}`);
+  return file;
+};
 
 const checks = {
   /* Every symbol can be scrolled to, none twice, and only what is near the screen is there. */
@@ -593,18 +599,17 @@ const checks = {
   async barRecovers(browser) {
     for (const how of ['keys', 'touch']) {
       const page = await open(browser, '/', {before: clipboard, view: how === 'touch' ? PHONE : DESKTOP, hasTouch: how === 'touch'}), act = hands(page, how);
-      const told = telling(page, '#pick-told');
+      const told = telling(page, '#pick-told'), taken = taking(page, '#pick-told');
       const kept = async () => { assert.equal(await page.textContent('#picked'), '2 chosen'); };
       await act('#choose'); await act('.cell[data-at="1"]'); await act('.cell[data-at="2"]');
       await page.route('**/data/regular-16*', r => r.abort());
       await act('#pick-save'); await told('could not be loaded'); await kept();
       await page.unroute('**/data/regular-16*');
-      const [file] = await Promise.all([page.waitForEvent('download'), act('#pick-save')]);
-      assert.equal(file.suggestedFilename(), 'iodine-symbols.zip'); await told('Handed to the browser: iodine-symbols.zip'); await kept();
+      assert.equal((await taken(() => act('#pick-save'))).suggestedFilename(), 'iodine-symbols.zip'); await kept();
       await page.evaluate(() => { window.address = URL.createObjectURL; URL.createObjectURL = () => { throw new Error('no'); }; });
       await act('#pick-save'); await told('did not take the file'); await kept();
       await page.evaluate(() => { URL.createObjectURL = window.address; });
-      await Promise.all([page.waitForEvent('download'), act('#pick-save')]);
+      await taken(() => act('#pick-save')); await kept();
       await page.selectOption('#pick-as', 'json');
       await page.evaluate(() => { window.refuse = true; });
       await act('#pick-copy'); await told('did not allow copying'); await kept();
@@ -618,18 +623,17 @@ const checks = {
     for (const [path, root, how] of [['/?symbol=Save', '#panel', 'keys'], ['/icons/Save/', 'main', 'touch'], ['/?symbol=Save', '#panel', 'touch'], ['/icons/Save/', 'main', 'keys']]) {
       const page = await open(browser, path, {ready: false, before: clipboard, view: how === 'touch' ? PHONE : DESKTOP, hasTouch: how === 'touch'}), at = s => `${root} .take ${s}`;
       const act = hands(page, how), press = name => act(at(`[name=${name}]`)), again = () => act(at('.see button'));
-      const told = telling(page, at('.told'));
+      const told = telling(page, at('.told')), taken = taking(page, at('.told'));
       await page.waitForSelector(at('.see pre'));
       assert.equal(await page.getAttribute(at('.told'), 'role'), 'status');
       await press('copy'); await told('Copied: SVG of Save');
       assert.equal(await page.evaluate(() => window.board), await page.textContent(at('pre')));
-      const [file] = await Promise.all([page.waitForEvent('download'), press('save')]);
-      await told(`Handed to the browser: ${file.suggestedFilename()}`);
+      await taken(() => press('save'));
       /* A browser that does not take the file: the words say it, and the same button tries again. */
       await page.evaluate(() => { window.address = URL.createObjectURL; URL.createObjectURL = () => { throw new Error('no'); }; });
       await press('save'); await told('did not take the file');
       await page.evaluate(() => { URL.createObjectURL = window.address; });
-      await Promise.all([page.waitForEvent('download'), press('save')]); await told('Handed to the browser');
+      await taken(() => press('save'));
       /* Text the clipboard refuses stands there, selected; the next copy works again. */
       await page.evaluate(() => { window.refuse = true; });
       await press('copy'); await told('did not allow copying');
@@ -764,7 +768,7 @@ const checks = {
     await telling(fresh, '#pick-told')('could not be loaded');
     assert.equal(await fresh.textContent('#picked'), '1 chosen');
     await fresh.unroute('**/data/regular-16*');
-    const [zip] = await Promise.all([fresh.waitForEvent('download'), fresh.click('#pick-save')]);
+    const zip = await taking(fresh, '#pick-told')(() => fresh.click('#pick-save'));
     assert.equal(zip.suggestedFilename(), 'iodine-symbols.zip');
     await page.selectOption('#pick-as', 'json'); await page.click('#pick-copy'); await told(`Copied: JSON of ${calendars} symbols`);
     assert.equal(JSON.parse(await page.evaluate(() => window.board)).symbols.length, calendars);
