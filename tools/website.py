@@ -10,6 +10,7 @@ then takes it in one step: a build that fails leaves the old one as it is.
 import argparse
 import json
 import math
+import os
 import re
 import sys
 from collections import Counter, defaultdict
@@ -60,6 +61,9 @@ class Site:
         self.templates = {name: (root / "site" / name).read_text() for name in ("page.html", "browser.html")}
         parts = [compact(sorted(self.pictures.items())), *data.values(), compact(fonts), Path(__file__).read_bytes(),
                  *(p.read_bytes() for folder in ("site", "identity") for p in sorted((root / folder).rglob("*")) if p.is_file())]
+        style = (root / "site/style.css").read_text()     # the only place that holds a colour
+        light, dark = (dict(re.findall(r"--([\w-]+):(#[0-9a-f]{6})\b", re.search(start + r"\{(.*?)\}", style, re.S)[1])) for start in (r":root", r":root\[data-theme=dark\]"))
+        self.colours = {"light": light["bg"], "dark": dark["bg"], "ink": light["ink"], "second": light["acc"]}
         self.batch = digest(b"".join(digest(p).encode() for p in parts))[:12]
         self.count = 0
 
@@ -83,7 +87,7 @@ class Site:
     def fill(self, template, **values):
         def value(found):
             kind, _, name = found[1].partition(":")
-            return self.svg(name, "regular", 20) if kind == "icon" else str(values[kind])
+            return self.svg(name, "regular", 20) if kind == "icon" else str((self.colours | values)[kind])
         return re.sub(r"\{\{([\w:]+)\}\}", value, template)
 
     def page(self, path, title, description, main, head=""):
@@ -218,9 +222,14 @@ def write(files, out):
     """Beside its place first; the old site leaves only when the new one is whole."""
     if out.exists() and any(out.iterdir()) and not (out / "data/symbols.json").exists():
         raise Refused(f"{out} holds something else than a built site")
-    new = out.with_name(out.name + ".new")
+    place = out.with_name(out.name + ".new")
+    mark, new = place / ".a-build-of-iodine", place / "site"
+    if os.path.lexists(place) and (place.is_symlink() or not place.is_dir() or any(place.iterdir()) and not mark.is_file()):
+        raise Refused(f"{place} holds something else than a build that was stopped")
     discard(new)
     try:
+        place.mkdir(parents=True, exist_ok=True)
+        mark.touch()
         for path, content in files.items():
             (new / path).parent.mkdir(parents=True, exist_ok=True)
             (new / path).write_bytes(content)
@@ -230,11 +239,14 @@ def write(files, out):
         if out.exists():
             exchange(new, out)
         else:
+            out.parent.mkdir(parents=True, exist_ok=True)
             new.rename(out)
     except OSError as error:
         raise Refused(f"the site could not be written: {error}") from None
     finally:
-        discard(new)
+        if mark.is_file():     # the mark goes last, so that a build stopped here is known as one
+            discard(new)
+            discard(place)
 
 
 def main():

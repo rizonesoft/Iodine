@@ -78,7 +78,7 @@ The panel has "Open its page", previous and next, and close.
 ## States
 
 - Before the script runs: the first 160 symbols are in the page as links. Without scripts they stay, with a link to the list of all symbols, `/icons/`.
-- Nothing found: "No symbol for “xyz”" with buttons that drop the search or the filter that empties it, and three other words to try.
+- Nothing found: "No symbol for “xyz”" with buttons that drop the search or the filter that empties it. When no symbol at all answers to the words, three other words to try as well.
 - The search has a button that clears it.
 - Data that does not load: "The symbols could not be loaded" with "Try again". A site published anew while the page was open says so, and "Try again" loads the page.
 - A filter that leaves the open symbol out: the panel stays, without previous and next.

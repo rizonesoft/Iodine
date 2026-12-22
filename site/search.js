@@ -99,7 +99,7 @@ export function find(index, question) {
   if (index.codes.has(code)) return [index.codes.get(code)];
   let tokens = split(text);
   if (tokens.some(t => !EMPTY.has(t))) tokens = tokens.filter(t => !EMPTY.has(t));
-  const whole = tokens.join('');
+  const whole = tokens.join(''), said = split(text).join('');   /* "AddTo" is a name, though "to" says nothing */
   const hits = new Map();
   for (const token of new Set(tokens))
     for (const [at, score] of matches(index, token)) {
@@ -108,5 +108,5 @@ export function find(index, question) {
     }
   const most = Math.max(0, ...[...hits.values()].map(h => h[0]));
   return [...hits].filter(([at, h]) => h[0] === most)
-    .map(([at, h]) => [at, h[1] + (index.name[at] === whole ? 30 : index.called[at].has(whole) ? 20 : 0) - index.length[at] * .5]).sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([at]) => at);
+    .map(([at, h]) => [at, h[1] + (index.name[at] === said ? 60 : index.name[at] === whole ? 30 : index.called[at].has(whole) ? 20 : 0) - index.length[at] * .5]).sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([at]) => at);
 }

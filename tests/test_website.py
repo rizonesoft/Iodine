@@ -3,6 +3,7 @@ import html
 import io
 import json
 import re
+import struct
 import shutil
 import sys
 import tempfile
@@ -109,6 +110,14 @@ class Pages(Small):
 
 
 class Brand(Small):
+    def test_the_colours_of_a_page_are_those_of_the_style(self):
+        files = self.build()
+        style = (ROOT / "site/style.css").read_text()
+        for page, part, token in (("404.html", 'content="{}" media="(prefers-color-scheme:light)"', "bg"), ("index.html", 'id="colour" type="color" value="{}"', "ink"), ("index.html", 'id="accent" type="color" value="{}"', "acc")):
+            self.assertIn(part.format(re.search(rf"--{token}:(#[0-9a-f]+)", style)[1]), files[page].decode())
+        for name in ("page.html", "browser.html"):
+            self.assertNotRegex((ROOT / "site" / name).read_text(), "#[0-9a-f]{6}")
+
     def test_every_page_carries_the_icon_and_the_card(self):
         files = self.build()
         for path in ("index.html", "icons/Save/index.html", "icons/index.html", "404.html"):
@@ -156,8 +165,9 @@ class Writing(unittest.TestCase):
 
     def test_a_new_site_takes_the_place_of_the_old(self):
         website.write(self.old, self.out)
-        self.out.with_name("out.new").mkdir()       # what a build that was killed left
-        (self.out.with_name("out.new") / "half").touch()
+        with mock.patch.object(website, "exchange", side_effect=KeyboardInterrupt), mock.patch.object(website, "discard"), self.assertRaises(KeyboardInterrupt):
+            website.write(self.new, self.out)       # killed: nothing is tidied up
+        self.assertTrue((self.out.with_name("out.new") / "site/index.html").exists())
         website.write(self.new, self.out)
         self.assertEqual(self.new, self.there())
         self.assertEqual(["out"], [p.name for p in self.out.parent.iterdir()])
@@ -184,12 +194,35 @@ class Writing(unittest.TestCase):
             website.write(self.new, self.out)
         self.assertEqual({"letter.txt": b"mine"}, self.there())
 
+    def test_a_folder_beside_it_with_something_else_is_left_alone(self):
+        beside = self.out.with_name("out.new")
+        beside.mkdir()
+        (beside / "letter.txt").write_text("mine")
+        with self.assertRaisesRegex(Refused, "something else"):
+            website.write(self.new, self.out)
+        self.assertEqual("mine", (beside / "letter.txt").read_text())
+        self.assertFalse(self.out.exists())
+
+
+def ttf(*codes):
+    """A font with a glyph for each code point and no more tables than it needs."""
+    groups = b"".join(struct.pack(">3I", c, c, n + 1) for n, c in enumerate(sorted(codes)))
+    tables = {b"cmap": struct.pack(">HHHHI", 0, 1, 3, 10, 12) + struct.pack(">HHIII", 12, 0, 16 + len(groups), 0, len(codes)) + groups,
+              b"glyf": bytes(4), b"head": bytes(54), b"hhea": bytes(36), b"hmtx": bytes(4), b"maxp": struct.pack(">IH", 0x10000, len(codes) + 1)}
+    at, listed, body = 12 + 16 * len(tables), b"", b""
+    for name, table in tables.items():
+        padded = table + bytes(-len(table) % 4)
+        listed += struct.pack(">4s3I", name, sum(struct.unpack(f">{len(padded) // 4}I", padded)) & 0xFFFFFFFF, at + len(body), len(table))
+        body += padded
+    return struct.pack(">4sHHHH", b"\0\1\0\0", len(tables), 0, 0, 0) + listed + body
+
 
 class Font(unittest.TestCase):
     def archive(self, listed, **files):
         data = io.BytesIO()
+        codes = [int(c, 16) for c in listed if re.fullmatch("[0-9A-F]{4}", c)]
         with zipfile.ZipFile(data, "w") as out:
-            for name, content in {font.MAP: json.dumps(listed), font.FONT: "font", **files}.items():
+            for name, content in {font.MAP: json.dumps(listed), font.FONT: ttf(*codes), **files}.items():
                 if content is not None:
                     out.writestr(name, content)
         return data.getvalue()
@@ -203,6 +236,10 @@ class Font(unittest.TestCase):
         for reason, data, sha in (("another digest", good, digest(b"")), ("not the Iodine font", b"no archive", None),
                                   ("not the Iodine font", self.archive({"E74E": {}}, **{font.FONT: None}), None),
                                   ("damaged", self.archive({"E74E": {}}, **{font.FONT: ""}), None),
+                                  ("damaged", self.archive({"E74E": {}}, **{font.FONT: b"x"}), None),
+                                  ("damaged", self.archive({"E74E": {}}, **{font.FONT: ttf(0xE74E)[:-6]}), None),
+                                  ("damaged", self.archive({"E74E": {}}, **{font.FONT: ttf(0xE74E).replace(b"\xe7\x4e", b"\xe7\x4f")}), None),
+                                  ("does not have: E74E", self.archive({"E74E": {}}, **{font.FONT: ttf(0xE74F)}), None),
                                   ("no code point", self.archive({}), None), ("no code point", self.archive([]), None),
                                   ("wrong entry", self.archive({"zz": {}}), None), ("wrong entry", self.archive({"E74E": 1}), None)):
             with self.subTest(reason), self.assertRaisesRegex(Refused, f"v1.*{reason}|{reason}"):

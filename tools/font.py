@@ -9,6 +9,7 @@ Segoe Fluent Icons and Segoe MDL2 Assets have for it.
 import io
 import json
 import re
+import struct
 import sys
 import tempfile
 import zipfile
@@ -38,6 +39,43 @@ def download(tag):
         return (Path(place) / ASSET).read_bytes()
 
 
+def characters(data):
+    """The characters a TrueType font has a drawing for; every table is held against its own sum first."""
+    kind, count = struct.unpack_from(">4sH", data)
+    if kind not in (b"\0\1\0\0", b"OTTO"):
+        raise ValueError("no font")
+    tables = {}
+    for n in range(count):
+        name, wanted, at, size = struct.unpack_from(">4s3I", data, 12 + 16 * n)
+        table = data[at:at + size]
+        whole = table[:8] + bytes(4) + table[12:] if name == b"head" else table      # head holds the sum of the file
+        whole += bytes(-len(whole) % 4)
+        if len(table) != size or sum(struct.unpack(f">{len(whole) // 4}I", whole)) & 0xFFFFFFFF != wanted:
+            raise ValueError(f"table {name.decode('latin-1')}")
+        tables[name] = table
+    if lost := {b"head", b"maxp", b"hhea", b"hmtx", b"cmap"} - set(tables) or not {b"glyf", b"CFF "} & set(tables):
+        raise ValueError(f"tables are missing: {lost}")
+    glyphs, table, found = struct.unpack_from(">4xH", tables[b"maxp"])[0], tables[b"cmap"], set()
+    for n in range(struct.unpack_from(">2xH", table)[0]):
+        at = struct.unpack_from(">4xI", table, 4 + 8 * n)[0]
+        kind = struct.unpack_from(">H", table, at)[0]
+        if kind == 12:
+            for g in range(struct.unpack_from(">I", table, at + 12)[0]):
+                first, last, glyph = struct.unpack_from(">3I", table, at + 16 + 12 * g)
+                found.update(c for c in range(first, min(last, 0x10FFFF) + 1) if 0 < glyph + c - first < glyphs)
+        elif kind == 4:
+            half = struct.unpack_from(">H", table, at + 6)[0]
+            lasts, firsts, moves, places = (struct.unpack_from(f">{half // 2}H", table, at + 14 + half * k + (2 if k else 0)) for k in range(4))
+            for k, (first, last) in enumerate(zip(firsts, lasts)):
+                for c in range(first, last + 1):
+                    glyph = c
+                    if places[k]:
+                        glyph = struct.unpack_from(">H", table, at + 16 + 3 * half + 2 * k + places[k] + 2 * (c - first))[0]
+                    if (not places[k] or glyph) and 0 < (glyph + moves[k]) % 65536 < glyphs:
+                        found.add(c)
+    return found
+
+
 def read(tag, sha, archive):
     if digest(archive) != sha:
         raise Refused(f"{ASSET} of {tag} is not what its release says: another digest")
@@ -45,7 +83,9 @@ def read(tag, sha, archive):
         with zipfile.ZipFile(io.BytesIO(archive)) as files:
             if files.getinfo(FONT).file_size == 0 or files.getinfo(MAP).file_size > 1 << 24:
                 raise Refused(f"{ASSET} of {tag} is damaged")
-            listed = parse(files.read(MAP), MAP)
+            listed, has = parse(files.read(MAP), MAP), characters(files.read(FONT))
+    except (struct.error, IndexError, ValueError) as error:
+        raise Refused(f"{FONT} of {tag} is damaged: {error}") from None
     except (KeyError, zipfile.BadZipFile) as error:
         raise Refused(f"{ASSET} of {tag} is not the Iodine font: {error}") from None
     codes = {}
@@ -54,6 +94,8 @@ def read(tag, sha, archive):
             raise Refused(f"{MAP} of {tag}: a wrong entry {code!r}")
         names = [entry.get("segoe"), entry.get("mdl2")]
         codes[code] = sorted({n for n in names if isinstance(n, str) and re.fullmatch(r"\w+", n)})
+    if missing := sorted(c for c in codes if int(c, 16) not in has):
+        raise Refused(f"{MAP} of {tag} lists what the font does not have: {', '.join(missing[:5])}")
     if not codes:
         raise Refused(f"{MAP} of {tag} lists no code point")
     return {"release": tag, "codes": dict(sorted(codes.items()))}

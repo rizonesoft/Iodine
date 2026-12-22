@@ -91,9 +91,17 @@ const checks = {
     const line = await page.context().newCDPSession(page);
     await line.send('Network.emulateNetworkConditions', {offline: false, latency: 150, downloadThroughput: 2e5, uploadThroughput: 1e5});
     await line.send('Network.setCacheDisabled', {cacheDisabled: true});
+    /* The time of the symbols themselves: the frame after the one in which they stand. */
+    await page.addInitScript(() => {
+      const look = () => {
+        const there = [...document.querySelectorAll('#grid .cell svg')].filter(c => c.childElementCount && c.getBoundingClientRect().top < innerHeight && c.checkVisibility()).length;
+        requestAnimationFrame(there > 50 ? now => { window.symbolsAt = now; } : look);
+      };
+      requestAnimationFrame(look);
+    });
     await page.goto(site.address + '/', {waitUntil: 'commit'});
-    await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length);
-    const [paint, cells] = await page.evaluate(() => [performance.getEntriesByName('first-contentful-paint')[0].startTime, [...document.querySelectorAll('#grid .cell svg')].filter(c => c.getBoundingClientRect().top < innerHeight && c.childElementCount).length]);
+    await page.waitForFunction(() => window.symbolsAt);
+    const [paint, cells] = await page.evaluate(() => [window.symbolsAt, [...document.querySelectorAll('#grid .cell svg')].filter(c => c.getBoundingClientRect().top < innerHeight && c.childElementCount).length]);
     assert.ok(cells > 50, `${cells} symbols in the first picture`);
     assert.ok(paint < 1000, `${Math.round(paint)} ms`);
     await page.waitForSelector('[data-ready]', {state: 'attached'});
@@ -107,13 +115,30 @@ const checks = {
       const first = (await names(page)).slice(0, 5);
       assert.ok(first.includes(name), `${text}: ${first}, not ${name}`);
     }
-    /* From the key to the new grid. */
-    if (browser.browserType().name() !== 'chromium') return;
-    const work = await worker(page);
+    /* A name is found under its own name, also one that holds a word like "to" or "my". */
+    for (const s of symbols.filter(s => /^(My|Add|Go|Back|In|On)[A-Z]|(To|In|On|Of|The)([A-Z]|$)/.test(s.name))) {
+      await page.fill('#q', s.name);
+      assert.equal((await names(page))[0], s.name);
+    }
+  },
+
+  /* From the key to the grid that answers it, the best of three: other work on the machine is not the site's. */
+  async answersQuickly(browser) {
+    const page = await open(browser);
+    await page.evaluate(() => {
+      let from;
+      addEventListener('keydown', e => { from = e.timeStamp; window.took = null; }, true);
+      new MutationObserver(() => { if (from) { const start = from; from = 0; requestAnimationFrame(() => { window.took = performance.now() - start; }); } }).observe(document.querySelector('#count'), {childList: true, characterData: true, subtree: true});
+    });
     for (const [text] of searches) {
-      await page.fill('#q', text.slice(0, -1)); await settled(page); await page.locator('#q').press('End');
-      const ms = await work(async () => { await page.keyboard.type(text.at(-1)); await settled(page); });
-      assert.ok(ms <= 50, `${text}: ${Math.round(ms)} ms of work`);
+      const times = [];
+      for (let n = 0; n < 3; n++) {
+        await page.fill('#q', text.slice(0, -1)); await settled(page); await page.locator('#q').press('End');
+        await page.keyboard.type(text.at(-1));
+        await page.waitForFunction(() => window.took);
+        times.push(await page.evaluate(() => window.took));
+      }
+      assert.ok(Math.min(...times) <= 50, `${text}: ${times.map(Math.round)} ms`);
     }
   },
 
@@ -287,6 +312,7 @@ const checks = {
     await page.route('**/data/filled-*', r => r.abort()); await page.route('**/icons/**', r => r.abort());
     await page.click('#grid .cell[aria-label=Save]');
     await page.waitForSelector('#panel button:has-text("Try again")');
+    assert.match(await page.textContent('#panel'), /connection may be gone/);
     await page.unroute('**/icons/**');
     await page.click('#panel button:has-text("Try again")');
     await page.waitForSelector('#panel .pixels');
@@ -294,6 +320,50 @@ const checks = {
     await page.waitForSelector('#none button');
     await page.unroute('**/data/filled-*');
     await page.click('#none button');
+    await page.waitForFunction(() => !document.querySelector('#grid').hidden);
+  },
+
+  /* What was asked for first may answer last, or never. */
+  async overtaken(browser) {
+    const page = await open(browser);
+    const cell = () => page.$eval('#grid .cell[aria-label=Save]', c => c.innerHTML.replace(/k\d+m/g, ''));
+    let go = [];
+    const hold = () => page.route('**/data/filled-20*', async r => { if (await new Promise(done => go.push(done))) await r.continue(); else await r.abort(); });
+    const regular = await cell();
+    await hold();
+    await pick(page, 'style', 'filled'); await pick(page, 'dir', 'rtl');
+    while (!go.length) await sleep(20);
+    go.forEach(f => f(true));
+    await page.waitForFunction(() => /of/.test(document.querySelector('#count').textContent));
+    await settled(page);
+    assert.notEqual(await cell(), regular);
+    const second = await open(browser);
+    go = [];
+    await second.route('**/data/filled-20*', async r => { await new Promise(done => go.push(done)); await r.abort(); });
+    await pick(second, 'style', 'filled');
+    while (!go.length) await sleep(20);
+    await pick(second, 'style', 'regular'); await settled(second);
+    go.forEach(f => f()); await sleep(200);
+    assert.ok(await second.isVisible('#grid .cell[aria-label=Save]') && !await second.isVisible('#none'));
+    /* The panel shows the last symbol asked for, and the earlier question is dropped. */
+    const third = await open(browser), dropped = [];
+    third.on('requestfailed', r => dropped.push(new URL(r.url()).pathname));
+    await third.route('**/icons/Save/', async r => { await sleep(600); await r.continue().catch(() => 0); });
+    await third.click('#grid .cell[aria-label=Save]'); await third.click('#grid .cell[aria-label=Folder]');
+    await chosen(third, 'Folder'); await sleep(800);
+    assert.equal(await third.textContent('#chosen'), 'Folder');
+    assert.deepEqual(dropped, ['/icons/Save/']);
+  },
+
+  /* Whole JSON with half the drawings is damaged all the same. */
+  async halfTheDrawings(browser) {
+    const page = await open(browser);
+    let half = true;
+    await page.route('**/data/filled-20*', async r => { const reply = await r.fetch(), data = await reply.json(); if (half) data.drawings.length = 100; r.fulfill({response: reply, json: data}); });
+    await pick(page, 'style', 'filled');
+    await page.waitForSelector('#none button:has-text("Try again")');
+    half = false;
+    await page.click('#none button:has-text("Try again")');
     await page.waitForFunction(() => !document.querySelector('#grid').hidden);
   },
 
@@ -309,6 +379,13 @@ const checks = {
     await Promise.all([page.waitForEvent('load'), page.click('#none button:has-text("Try again")')]);
     await page.waitForSelector('[data-ready]', {state: 'attached'});
     assert.equal(query(page).get('style'), 'filled');
+    const panel = await open(browser);
+    await panel.route('**/icons/Save/', async r => { const reply = await r.fetch(); r.fulfill({response: reply, body: (await reply.text()).replace(/data-batch="\w+"/, 'data-batch="newer"')}); });
+    await panel.click('#grid .cell[aria-label=Save]');
+    await panel.waitForSelector('#panel button:has-text("Try again")');
+    assert.match(await panel.textContent('#panel'), /new symbols since/);
+    assert.equal(await panel.locator('#panel .pixels').count(), 0);
+    await Promise.all([panel.waitForEvent('load'), panel.click('#panel button:has-text("Try again")')]);
   },
 
   async withoutScripts(browser) {
@@ -422,10 +499,44 @@ const checks = {
 
   /* The open symbol's cell stays in sight beside the panel and above the sheet. */
   async chosenInSight(browser) {
-    for (const view of [DESKTOP, TABLET, PHONE]) for (const name of ['Save', symbols[1500].name]) {
+    for (const view of [DESKTOP, TABLET, PHONE]) for (const name of ['Save', symbols[1500].name, symbols.at(-1).name]) {
       const page = await open(browser, `/?symbol=${name}`, {view, reducedMotion: 'reduce'});
       await chosen(page, name); await settled(page);
       assert.ok(await page.evaluate(() => { const b = document.querySelector('#grid [aria-current=true]').getBoundingClientRect(); return [[b.left + 4, b.top + 4], [b.right - 4, b.bottom - 4]].every(([x, y]) => document.elementFromPoint(x, y)?.closest('[aria-current=true]')); }), `${name} at ${view.width}`);
+    }
+  },
+
+  /* Tab finds the grid also when the active cell was scrolled away. */
+  async oneStop(browser) {
+    const page = await open(browser), stops = () => page.$$eval('#grid .cell[tabindex="0"]', all => all.map(c => { const b = c.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }));
+    assert.deepEqual(await stops(), [true]);
+    await page.focus('#q');
+    await page.evaluate(() => scrollTo(0, 6000)); await settled(page); await settled(page);
+    assert.deepEqual(await stops(), [true]);
+    await page.evaluate(() => scrollTo(0, 0)); await settled(page); await settled(page);
+    assert.deepEqual(await page.$$eval('#grid .cell[tabindex="0"]', all => all.map(c => c.dataset.at)), ['0']);
+  },
+
+  /* Only what flips is flipped, also inside the article of a symbol that flips; a pixel is a whole number of the screen's. */
+  async flippedAlone(browser) {
+    const page = await open(browser, '/?dir=rtl&symbol=Back'); await chosen(page, 'Back');
+    const flipped = await page.$$eval('#panel .few .cell', all => all.map(c => [c.getAttribute('aria-label'), getComputedStyle(c.querySelector('svg')).transform !== 'none']));
+    const mirror = new Map(symbols.map(s => [s.name, s.mirror]));
+    assert.ok(flipped.some(([n]) => !mirror.get(n)), 'no related symbol that stays');
+    for (const [name, is] of flipped) assert.equal(is, mirror.get(name), name);
+    assert.equal(await page.$eval('#panel .px svg', s => getComputedStyle(s).transform !== 'none'), true);
+    for (const width of [320, 360, 390, 412, 600, 820]) {
+      const own = await open(browser, '/icons/Save/', {view: {width, height: 800}, ready: false});
+      for (const [n, w] of await own.$$eval('.px', all => all.map(p => [+p.dataset.n, p.getBoundingClientRect().width]))) assert.ok(w >= n && w % n === 0, `${w} wide for ${n} at ${width}`);
+    }
+  },
+
+  async everyAddress(browser) {
+    for (const text of ['#save', '#', '?a=b&c', '50%', '\u{e74e}']) {
+      const page = await open(browser);
+      await page.fill('#q', text); await settled(page);
+      await page.reload(); await page.waitForSelector('[data-ready]', {state: 'attached'});
+      assert.equal(await page.inputValue('#q'), text);
     }
   },
 
@@ -502,8 +613,8 @@ for (const colorScheme of ['light', 'dark']) for (const view of [DESKTOP, PHONE]
     await page.context().close();
   }
 };
-checks.firstPicture.alone = true;  /* it measures time as it passes */
-for (const name of ['search', 'pixels', 'filters', 'colours', 'direction', 'keys', 'touch', 'history', 'theme', 'layouts', 'chosenInSight', 'settingsInLine']) checks[name].every = true;
+checks.firstPicture.alone = checks.answersQuickly.alone = true;  /* it measures time as it passes */
+for (const name of ['search', 'pixels', 'filters', 'colours', 'direction', 'keys', 'touch', 'history', 'theme', 'layouts', 'chosenInSight', 'settingsInLine', 'overtaken', 'halfTheDrawings', 'oneStop', 'flippedAlone', 'everyAddress']) checks[name].every = true;
 
 const file = (s, style, size) => {
   const own = `${style}/${s.name}${size === 20 ? '.20' : ''}.svg`;
@@ -517,7 +628,10 @@ if (!work.length) throw new Error(`no check is named like "${only}"`);
 async function one([n, name, check]) {
   const from = Date.now(), made = [];
   const watched = {newContext: async o => { const c = await launched[n].newContext(o); made.push(c); return c; }, browserType: () => launched[n].browserType()};
-  try { await check(watched); console.log(`ok ${n} ${name} ${Date.now() - from} ms`); }
+  try {
+    await check(watched);
+    assert.deepEqual(made.flatMap(c => c.pages()).flatMap(p => p.faults ?? []), [], 'errors in the page');
+    console.log(`ok ${n} ${name} ${Date.now() - from} ms`); }
   catch (error) { failed++; console.log(`FAILED ${n} ${name}\n${String(error.stack).slice(0, 1500)}`); }
   await Promise.all(made.map(c => c.close().catch(() => 0)));
 }
