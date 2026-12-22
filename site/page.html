@@ -7,7 +7,18 @@
 <meta name="description" content="{{description}}">
 {{head}}<meta name="theme-color" content="#f5f8fd" media="(prefers-color-scheme:light)">
 <meta name="theme-color" content="#0a0f1c" media="(prefers-color-scheme:dark)">
-<link rel="icon" href="/icon.ico" sizes="any">
+<link rel="icon" href="/icon.ico" sizes="32x32">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-256.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Impossible Iodine">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:image" content="{{home}}/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Impossible Iodine: the interface symbols of Impossible OS, drawn pixel by pixel in three styles.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css?v={{batch}}">
 <script>try{const t=localStorage.getItem("im-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch{}</script>
@@ -16,7 +27,7 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
-<header class="top"><div class="in"><a class="brand" href="/"><img src="/icon-64.png" alt="" width="36" height="36">Iodine</a>
+<header class="top"><div class="in"><a class="brand" href="/"><img src="/icon-small.svg" alt="" width="36" height="36">Impossible Iodine</a>
 <button id="menu" class="ib" type="button" aria-label="Menu" aria-expanded="false" aria-controls="tools">{{icon:GlobalNavButton}}</button>
 <div class="tools" id="tools"><nav class="links" aria-label="Main"><a href="https://impossibleos.co/" title="Impossible OS">OS</a><a href="https://sdk.impossibleos.co/" title="Impossible SDK">SDK</a><a href="https://rizonesoft.github.io/ImpossibleBrand/" title="Impossible Brand">Brand</a><a href="https://fonts.impossibleos.co/" title="Impossible Fonts">Fonts</a><a href="https://github.com/rizonesoft/Iodine">GitHub</a></nav>
 <button id="theme" class="ib" type="button" aria-label="Switch light and dark"><span class="by-day">{{icon:QuietHours}}</span><span class="by-night">{{icon:Brightness}}</span></button></div></div></header>

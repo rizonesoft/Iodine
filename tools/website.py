@@ -90,7 +90,7 @@ class Site:
         if path.endswith("/") or not path:
             head = f'<link rel="canonical" href="{HOME}/{path}">\n' + head if "canonical" not in head else head
             path += "index.html"
-        shell = self.fill(self.templates["page.html"].replace("{{main}}", "\0"), batch=self.batch, title=escape(title), description=escape(description), head=head)
+        shell = self.fill(self.templates["page.html"].replace("{{main}}", "\0"), batch=self.batch, home=HOME, title=escape(title), description=escape(description), head=head)
         self.files[path] = shell.replace("\0", main).encode()
 
     def cell(self, name, drawn, size):
@@ -149,7 +149,7 @@ class Site:
         number = f"{total:,}"
         roles = "\n".join(f'<label><input type="radio" name="role" value="{v}"{"" if v else " checked"}>{t}<span>{n:,}</span></label>'
                           for v, t, n in [("", "All roles", total)] + [(r, r.capitalize(), counts[r]) for r in sorted(counts)])
-        self.page("", "Iodine: the symbols of Impossible OS", f"Find any of {number} symbols by name, meaning or code point and see its pixels. Drawn for 16 and for 20 pixels, in Regular, Filled and Accent.",
+        self.page("", "Impossible Iodine: the symbols of Impossible OS", f"Find any of {number} symbols by name, meaning or code point and see its pixels. Drawn for 16 and for 20 pixels, in Regular, Filled and Accent.",
                   self.fill(self.templates["browser.html"], roles=roles, count=number, first="".join(self.cell(s["name"], 20, 40) for s in self.symbols[:FIRST]),
                             commit=self.commit, short=self.commit[:8], release=self.fonts["release"], version=self.fonts["release"].removeprefix("v")))
         plain = '<main class="page" id="main" tabindex="-1">{}</main>'
@@ -178,7 +178,7 @@ class Site:
         for name in COPIED:
             self.files[name] = (self.root / "site" / name).read_bytes()
         self.files["style.css"] = (self.root / "site/fonts/faces.css").read_bytes() + self.files["style.css"]
-        for name in ("icon.ico", "icon-64.png", "icon-256.png"):
+        for name in ("icon.ico", "icon.svg", "icon-small.svg", "icon-256.png", "social-preview.png"):
             self.files[name] = (self.root / "identity" / name).read_bytes()
         self.files["CNAME"] = HOME.removeprefix("https://").encode() + b"\n"
         self.files[".nojekyll"] = b""
@@ -207,7 +207,7 @@ class Site:
         dead = set()
         for path, content in self.files.items():
             if path.endswith(".html"):
-                for link in re.findall(r'(?:href|src)="?(/[^"?#> ]*)', content.decode()):
+                for link in re.findall(r'(?:href|src|content)="?(?:' + re.escape(HOME) + r')?(/[^"?#> ]*)', content.decode()):
                     if link.lstrip("/") + ("index.html" if link.endswith("/") else "") not in self.files:
                         dead.add(f"{path}: {link}")
         if dead:

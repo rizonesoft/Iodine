@@ -18,7 +18,7 @@ import website
 from sync import Refused, digest, file_of
 
 FONTS = {"release": "v9.9", "codes": {"E74E": ["Save"], "E700": ["GlobalNavButton", "GlobalNavigationButton"]}}
-NEEDED = ("GlobalNavButton", "Brightness", "Search", "ChevronLeft", "ChevronRight", "Cancel", "Save", "SaveAs", "ActionCenter")
+NEEDED = ("GlobalNavButton", "Brightness", "QuietHours", "Search", "ChevronLeft", "ChevronRight", "Cancel", "Save", "SaveAs", "ActionCenter")
 
 
 class Small(unittest.TestCase):
@@ -106,6 +106,17 @@ class Pages(Small):
         (self.root / "site/words.json").write_text("{}")
         second = website.Site(self.root, FONTS).batch
         self.assertEqual(3, len({first, second, website.Site(self.root, {**FONTS, "release": "v9.10"}).batch}))
+
+
+class Brand(Small):
+    def test_every_page_carries_the_icon_and_the_card(self):
+        files = self.build()
+        for path in ("index.html", "icons/Save/index.html", "icons/index.html", "404.html"):
+            page = files[path].decode()
+            for part in ('<link rel="icon" href="/icon.svg"', '<link rel="apple-touch-icon" href="/icon-256.png">', f'content="{website.HOME}/social-preview.png"', '<img src="/icon-small.svg"'):
+                self.assertIn(part, page, path)
+        for name in ("icon.ico", "icon.svg", "icon-small.svg", "icon-256.png", "social-preview.png"):
+            self.assertEqual((ROOT / "identity" / name).read_bytes(), files[name])
 
 
 class Drawings(unittest.TestCase):

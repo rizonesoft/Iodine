@@ -24,7 +24,7 @@ Type: Plus Jakarta Sans 700 for the name of a symbol and page headings, Inter fo
 
 ## Header
 
-That of impossibleos.co and the SDK, so that nothing moves between the sites: 69 high, the mark's artwork 36 square, 24 in and 16 down, name, then OS, SDK, Brand, Fonts, GitHub, and the light and dark switch.
+That of impossibleos.co and the SDK, so that nothing moves between the sites: 69 high, the icon of Iodine (Brand's drawing for small sizes) 36 square, 24 in and 16 down, "Impossible Iodine", then OS, SDK, Brand, Fonts, GitHub, and the light and dark switch.
 
 ## The browser, `/`
 

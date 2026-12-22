@@ -1,0 +1,16 @@
+{
+ "repository": "rizonesoft/ImpossibleBrand",
+ "path": "identity/programs/iodine",
+ "commit": null,
+ "note": "Brand's draft of 2026-12-22, before its commit",
+ "files": {
+  "banner-dark.png": "36573be094dd35835b8e1f5d271f6b2dc786d8ba88918a707a5908182e0ed3d6",
+  "banner-light.png": "68cb8cb85fb1ab00befac7511f190d53c9311c40b815643e3b7d3b85e04c1283",
+  "icon-256.png": "de0df0c177eb48a5623980ea5566e0a5ebd6d09acbfc58e5d05a47b04f7f495c",
+  "icon-64.png": "f006536422488cc1816cba15007292911443f2e9534d93f282962e0f827ae06a",
+  "icon-small.svg": "aaadf742295a6c98ab71e4a36d6e6c4abec9cc514ce73ccdcb5f9c5ddde0d6ce",
+  "icon.ico": "6fca8970af5cbff689c5f938523a47209991f65453748b6555b9833345958939",
+  "icon.svg": "c3235e2089859935191b82df9e953dfb7617b8e0a71afa9eb80ecc69a73c6583",
+  "social-preview.png": "7d22ce002d1bff80b8510bee56df280898488c371d378aba725b23aec7c97ce5"
+ }
+}

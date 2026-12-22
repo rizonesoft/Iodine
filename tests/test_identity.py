@@ -1,0 +1,77 @@
+"""The icon: taken from Impossible Brand, and shown by every shortcut."""
+import base64
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import identity
+import shortcuts
+from sync import Refused
+
+
+class Files(unittest.TestCase):
+    def setUp(self):
+        place = tempfile.TemporaryDirectory()
+        self.addCleanup(place.cleanup)
+        self.root = Path(place.name)
+        (self.root / "identity").mkdir()
+        (self.root / "identity/README.md").write_text("words")
+        self.brand = {there: (ROOT / "identity" / name).read_bytes() for name, there in identity.FILES.items()}
+
+    def test_what_is_here_is_what_the_record_names(self):
+        self.assertEqual([], identity.changed(ROOT))
+
+    def test_taken_and_an_edit_a_loss_and_a_stray_file_are_seen(self):
+        identity.put(self.root, identity.taken(self.brand.__getitem__), {"commit": "a" * 40})
+        self.assertEqual([], identity.changed(self.root))
+        self.assertEqual("words", (self.root / "identity/README.md").read_text())
+        (self.root / "identity/icon.ico").write_bytes(b"other")
+        (self.root / "identity/icon.svg").unlink()
+        (self.root / "identity/stray.png").touch()
+        self.assertEqual(["icon.ico", "icon.svg", "stray.png"], identity.changed(self.root))
+
+    def test_a_wrong_file_is_refused_and_nothing_changes(self):
+        for there, data in (("icon.ico", b"text"), ("banner-dark.png", b""), ("icon/icon.svg", b'<svg onload="x()"></svg>'), ("icon/icon.svg", b'<svg ><script>1</script></svg>')):
+            with self.subTest(there, data=data), self.assertRaisesRegex(Refused, there):
+                identity.taken({**self.brand, there: data}.__getitem__)
+
+
+class Shortcuts(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.want = shortcuts.wanted()
+        with tempfile.TemporaryDirectory() as place:
+            cls.icons = {}
+            for name, (how, mark) in shortcuts.LINKS.items():
+                out = Path(place) / "x.ico"
+                subprocess.run([sys.executable, ROOT / "scripts/campaign-icon.py", "badge" if how == "frames" else how, ROOT / "identity/icon.ico", mark, out], check=True, capture_output=True)
+                cls.icons[name] = base64.b64encode(out.read_bytes()).decode()
+
+    def there(self):
+        return {"desktop": "D", "links": [{"name": n, "folder": "D", "icon": "x.ico", "data": self.icons[n]} for n in self.want if n != shortcuts.RUNNER]}
+
+    def test_each_kind_of_fault_is_named(self):
+        self.assertEqual(6, len(self.want))
+        there = self.there()
+        self.assertEqual([f"{shortcuts.RUNNER}: not on the desktop"], shortcuts.wrong(there, self.want))
+        first, second = there["links"][:2]
+        first["data"] = second["data"]
+        there["links"].append({**second, "folder": "D/Impossible Runners"})
+        there["links"].append({**second, "name": shortcuts.TITLE + " old"})
+        said = "\n".join(shortcuts.wrong(there, self.want))
+        for part in (f"{first['name']}: shows another icon", f"{second['name']}: there 2 times", "old: a shortcut this project does not write"):
+            self.assertIn(part, said)
+
+    def test_no_icon_is_another_icon(self):
+        there = self.there()
+        there["links"][0]["data"] = ""
+        self.assertIn("shows another icon", "\n".join(shortcuts.wrong(there, self.want)))
+
+
+if __name__ == "__main__":
+    unittest.main()

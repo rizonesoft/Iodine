@@ -1,9 +1,9 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/symbols-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/symbols-light.png">
-  <img alt="Seventy of the interface symbols of Impossible OS in their three styles: Regular outlines, Filled shapes, and Accent, where one part is in the accent colour. Among them a house, a magnifying glass, a gear, a camera and a microphone." src="docs/images/symbols-light.png" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="identity/banner-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="identity/banner-light.png">
+  <img alt="Impossible Iodine: the interface symbols of Impossible OS, drawn pixel by pixel in three styles. Beside it fifteen of the symbols with their names and code points." src="identity/banner-light.png" width="100%">
 </picture>
 
 # Iodine
@@ -20,8 +20,9 @@
 
 </div>
 
-> [!NOTE]
-> **Status: just started.** The website, where you will browse, search and export every symbol, is being planned for `iodine.impossibleos.co` and is not online yet. Until then, take the drawings from [Impossible SDK](https://github.com/rizonesoft/ImpossibleSDK/tree/main/icons).
+## Where do I find a symbol?
+
+**[iodine.impossibleos.co](https://iodine.impossibleos.co/)** shows them all. Search by what you mean ("trash", "a bell that is off"), by name or by code point, and see the pixels of each drawing.
 
 ## How do I use the symbols today?
 
@@ -36,6 +37,12 @@
 - **Accent** is the outline with the one part that names the action in the accent colour.
 
 A symbol has Filled or Accent only where it means something.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/symbols-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/symbols-light.png">
+  <img alt="Seventy of the interface symbols of Impossible OS in their three styles: Regular outlines, Filled shapes, and Accent, where one part is in the accent colour. Among them a house, a magnifying glass, a gear, a camera and a microphone." src="docs/images/symbols-light.png" width="100%">
+</picture>
 
 ## What makes them different?
 

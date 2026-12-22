@@ -1,3 +1,3 @@
 # Identity
 
-`icon-256.png` is the Impossible OS logo from Impossible Brand, standing in until Brand has drawn the icon of Iodine. Change it there, never here.
+The icon, the banners and the social card of Iodine, drawn by [Impossible Brand](https://github.com/rizonesoft/ImpossibleBrand). `brand.json` says which commit they come from and holds the digest of each. `tools/identity.py` writes them; change them in Impossible Brand, never here.
