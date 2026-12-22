@@ -157,12 +157,15 @@ export const pack = (all, commit, licence) => {
 };
 
 /* Out of the page. The browser does not tell whether a file reached the disk, so nobody says that it did. */
-export function hand(name, content) {
-  const blob = content instanceof Blob ? content : new Blob([content], {type: 'text/plain;charset=utf-8'}), link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = name;
-  document.body.append(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+export function hand(name, content, say) {
+  try {
+    const blob = content instanceof Blob ? content : new Blob([content], {type: 'text/plain;charset=utf-8'}), link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    say(`Handed to the browser: ${name}`);
+  } catch { say('The browser did not take the file. Save it once more, or use another browser.', true); }
 }
 /* Said to the eye and to a screen reader, also when it is the same as before. */
 export const teller = place => { let turn; return (text, bad = false) => { place.textContent = ''; clearTimeout(turn); turn = setTimeout(() => { place.textContent = text; place.classList.toggle('bad', bad); if (bad) place.scrollIntoView({block: 'nearest'}); }, 60); }; };
@@ -289,8 +292,7 @@ export function take(article, ask, tint) {
     const asked = job();
     let content;
     try { content = await asked.make(); } catch (e) { return missed(asked, e, at.save); }
-    hand(asked.name, content);
-    told(`Handed to the browser: ${asked.name}`);
+    hand(asked.name, content, told);
   };
   form.onsubmit = e => e.preventDefault();
   form.onchange = e => {

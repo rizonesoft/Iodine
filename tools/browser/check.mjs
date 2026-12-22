@@ -40,6 +40,9 @@ const query = page => new URL(page.url()).searchParams;
 const pick = (page, name, value) => page.locator(`input[name=${name}][value="${value}"]`).locator('xpath=..').click();
 const settled = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 
+/* Presses a button as somebody without a mouse does. */
+const hands = (page, how) => async at => { if (how === 'touch') return page.tap(at); await page.focus(at); await page.keyboard.press('Enter'); };
+
 /* A clipboard that keeps what it gets, and refuses when it is told to. */
 const clipboard = page => page.addInitScript(() => {
   const take = async what => { if (window.refuse) throw new DOMException('no', 'NotAllowedError'); window.board = what; };
@@ -143,7 +146,7 @@ const checks = {
   },
 
   /* From the key to the grid that answers it: five times each, each counts, and nothing is taken off.
-     GitHub's machine does this alone, so there it decides. A desktop at work on other things cannot tell. */
+     On a computer busy with other things it can fail; the wait for the processor in its words tells. */
   async answersQuickly(browser) {
     const page = await open(browser), work = await worker(page), say = all => all.map(Math.round);
     await page.evaluate(() => {
@@ -160,10 +163,7 @@ const checks = {
         times.push(await page.evaluate(() => window.took)); waits.push(work.waited);
       }
       if (process.env.CHECK_TIMES) console.log(text, say(times), say(waits));
-      if (times.every(t => t <= 50)) continue;
-      const said = `${text}: ${say(times)} ms, of which it waited ${say(waits)} for the processor`;
-      if (process.env.CI || times.some((t, i) => t - waits[i] > 50)) assert.fail(said);
-      return console.log(`NOT MEASURED, this computer is busy: ${said}`);
+      assert.ok(times.every(t => t <= 50), `${text}: ${say(times)} ms, of which it waited ${say(waits)} for the processor`);
     }
   },
 
@@ -583,11 +583,35 @@ const checks = {
     }
   },
 
-  /* What is said after a copy, a hand-over and each refusal: in the panel, on the page, by key and by touch. */
+  /* The same for the bar: what fails keeps the choice, and the same button does it the next time. */
+  async barRecovers(browser) {
+    for (const how of ['keys', 'touch']) {
+      const page = await open(browser, '/', {before: clipboard, view: how === 'touch' ? PHONE : DESKTOP, hasTouch: how === 'touch'}), act = hands(page, how);
+      const told = text => page.waitForFunction(text => document.querySelector('#pick-told').textContent.includes(text), text);
+      const kept = async () => { assert.equal(await page.textContent('#picked'), '2 chosen'); assert.deepEqual(await faults(page), []); };
+      await act('#choose'); await act('.cell[data-at="1"]'); await act('.cell[data-at="2"]');
+      await page.route('**/data/regular-16*', r => r.abort());
+      await act('#pick-save'); await told('could not be loaded'); await kept();
+      await page.unroute('**/data/regular-16*');
+      const [file] = await Promise.all([page.waitForEvent('download'), act('#pick-save')]);
+      assert.equal(file.suggestedFilename(), 'iodine-symbols.zip'); await told('Handed to the browser: iodine-symbols.zip'); await kept();
+      await page.evaluate(() => { window.address = URL.createObjectURL; URL.createObjectURL = () => { throw new Error('no'); }; });
+      await act('#pick-save'); await told('did not take the file'); await kept();
+      await page.evaluate(() => { URL.createObjectURL = window.address; });
+      await Promise.all([page.waitForEvent('download'), act('#pick-save')]);
+      await page.selectOption('#pick-as', 'json');
+      await page.evaluate(() => { window.refuse = true; });
+      await act('#pick-copy'); await told('did not allow copying'); await kept();
+      await page.evaluate(() => { window.refuse = false; });
+      await act('#pick-copy'); await told('Copied: JSON of 2 symbols'); await kept();
+    }
+  },
+
+  /* What is said after a copy, a hand-over and each refusal: in the panel and on the page, each by key and by touch. */
   async copyAndSave(browser) {
-    for (const [path, root, how] of [['/?symbol=Save', '#panel', 'keys'], ['/icons/Save/', 'main', 'touch']]) {
+    for (const [path, root, how] of [['/?symbol=Save', '#panel', 'keys'], ['/icons/Save/', 'main', 'touch'], ['/?symbol=Save', '#panel', 'touch'], ['/icons/Save/', 'main', 'keys']]) {
       const page = await open(browser, path, {ready: false, before: clipboard, view: how === 'touch' ? PHONE : DESKTOP, hasTouch: how === 'touch'}), at = s => `${root} .take ${s}`;
-      const press = async name => { if (how === 'touch') return page.tap(at(`[name=${name}]`)); await page.focus(at(`[name=${name}]`)); await page.keyboard.press('Enter'); };
+      const act = hands(page, how), press = name => act(at(`[name=${name}]`)), again = () => act(at('.see button'));
       const told = text => page.waitForFunction(([s, text]) => document.querySelector(s).textContent.includes(text), [at('.told'), text]);
       await page.waitForSelector(at('.see pre'));
       assert.equal(await page.getAttribute(at('.told'), 'role'), 'status');
@@ -595,6 +619,12 @@ const checks = {
       assert.equal(await page.evaluate(() => window.board), await page.textContent(at('pre')));
       const [file] = await Promise.all([page.waitForEvent('download'), press('save')]);
       await told(`Handed to the browser: ${file.suggestedFilename()}`);
+      /* A browser that does not take the file: the words say it, and the same button tries again. */
+      await page.evaluate(() => { window.address = URL.createObjectURL; URL.createObjectURL = () => { throw new Error('no'); }; });
+      await press('save'); await told('did not take the file');
+      assert.deepEqual(await faults(page), []);
+      await page.evaluate(() => { URL.createObjectURL = window.address; });
+      await Promise.all([page.waitForEvent('download'), press('save')]); await told('Handed to the browser');
       /* Text the clipboard refuses stands there, selected; the next copy works again. */
       await page.evaluate(() => { window.refuse = true; });
       await press('copy'); await told('did not allow copying');
@@ -614,12 +644,13 @@ const checks = {
       for (const name of ['save', 'copy']) { await press(name); await told('could not be made'); }
       assert.deepEqual(await faults(page), []);
       await page.evaluate(() => { HTMLCanvasElement.prototype.toBlob = window.real; });
-      await page.click(at('button:has-text("Try again")')); await page.waitForSelector(at('.see img'));
+      await again(); await told('Copied: PNG of Save'); await page.waitForSelector(at('.see img'));
       /* A file that does not load. */
       await page.route('**/svg/**', r => r.abort());
       await page.selectOption(at('[name=as]'), 'raw'); await told('could not be loaded');
+      assert.deepEqual(await faults(page), []);
       await page.unroute('**/svg/**');
-      await page.click(at('button:has-text("Try again")')); await page.waitForSelector(at('.see pre')).catch(async () => assert.fail(await page.textContent(at(''))));
+      await again(); await page.waitForSelector(at('.see pre')).catch(async () => assert.fail(await page.textContent(at(''))));
       /* An icon goes to no clipboard, and what was asked for last is offered next. */
       await page.selectOption(at('[name=as]'), 'ico'); await page.waitForSelector(at('.see img'));
       assert.deepEqual([await page.isVisible(at('[name=copy]')), await page.isVisible(at('[name=size]'))], [false, false]);

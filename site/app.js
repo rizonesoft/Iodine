@@ -318,7 +318,7 @@ function browse() {
   $('#pick-all').onclick = () => { shown.forEach(i => picked.add(i)); tally(); };
   $('#pick-none').onclick = () => { picked.clear(); anchor = -1; tally(); $('#pick-all').focus(); };
   as.onchange = () => { told(''); field.hidden = true; tally(); };
-  $('#pick-save').onclick = () => deliver((content, name) => { hand(name, content); told(`Handed to the browser: ${name}`); });
+  $('#pick-save').onclick = () => deliver((content, name) => hand(name, content, told));
   $('#pick-copy').onclick = () => deliver((content, name, many) => copyText(content, field, told, `JSON of ${many.toLocaleString('en')} symbols`));
 
   /* Every change goes through here: state, address, page. */

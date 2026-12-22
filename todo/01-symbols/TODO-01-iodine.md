@@ -36,6 +36,7 @@ title: "TODO-01 -- Iodine"
 | 3 | §3 | Exports | §2 | [ ] |
 | 4 | §4 | README, docs and website address | §2 | [ ] |
 | 5 | §5 | Drift detection and repair of everything published | §3, §4 | [ ] |
+| 6 | §6 | Speed and resource limits | §3 | [ ] |
 
 ## 1. Copy of the symbols that repairs itself
 
@@ -193,7 +194,7 @@ The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns 
 **Phase:** 1
 **Needs:** none
 **Surface:** no
-**Threat model:** `tools/readme.py` and `tools/live.py` run on Linux with Python 3.13 or newer, one at a time, on this repository alone. `tools/shortcuts.py` runs in WSL and writes six files on the operator's Windows desktop through PowerShell: one may be locked, stand there already or fail half way, and then the six that were there are put back. The README is ours; its marked parts are written by the tool and everything else is left byte for byte. Names, counts and the release of the font come from files that §1 and §2 checked. The live website, a redirect and the pages of the family are foreign text: they are compared or searched, never run and never written into a file. A missing marker, a doubled marker, a site that does not answer, an answer that is cut off and a full disk stop the tool and leave what was there.
+**Threat model:** `tools/readme.py` and `tools/live.py` run on Linux with Python 3.13 or newer, one at a time, on this repository alone. The README is ours; its marked parts are written by the tool and everything else is left byte for byte. Names, counts and the release of the font come from files that §1 and §2 checked. The live website, a redirect and the pages of the family are foreign text: they are compared or searched, never run and never written into a file. A missing marker, a doubled marker, a site that does not answer, an answer that is cut off and a full disk stop the tool and leave what was there.
 
 **Corrected 2026-12-23, before the build:**
 
@@ -203,6 +204,7 @@ The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns 
 - The family is one list, `links` in `family.json`: name, short name, address and repository. The header of the website and the README are made from it. Impossible SDK plans a published list (its section 26); when it is there, this file is taken from it.
 - A link here from the other four sites and READMEs is theirs to make. Each is asked by Heliograph, and `tools/live.py --family` says which link back. This section is done with the links from here and the four requests; §5 holds the check.
 - The address of Impossible Brand is `https://brand.impossibleos.co/`; the one linked now only leads there.
+- `tools/shortcuts.py` runs in WSL and writes six files on the operator's Windows desktop through PowerShell: one may be locked, stand there already or fail half way, and then the six that were there are put back.
 - After the plan review of 2026-12-22: a change of `family.json` alone builds and publishes the website, so the file belongs to the paths of the workflow and to the batch. The workflow compares the live website with the very files it deployed, not only the name of the batch. The README is written whole or not at all, and only after all its marks are found in order. The font has no count in the README: its own release says what it holds.
 - `tools/live.py` compares every file of a built folder with the live address byte for byte, and says by name what is missing, changed or cut.
 
@@ -245,6 +247,30 @@ The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns 
 - [ ] Commit: `tools: drift detection and repair`
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0, and the new tests fail when their production change is reverted.
+
+## 6. Speed and resource limits
+
+The operator wants tests of speed and of low resource use in every repository of the family (2026-12-22, 20:44). Two limits stand already in `tools/browser/check.mjs`: `firstPicture` (the first symbols within 1000 ms on a line of 1.6 Mbit/s) and `answersQuickly` (each key press answered within 50 ms). This section puts all limits in one place and adds what is not measured yet.
+
+**Phase:** 1
+**Needs:** none
+**Surface:** no
+**Threat model:** the measurements run on GitHub's Linux machine before each publication and on a developer's own computer, which may be busy: a time is compared as it is measured and never corrected, and the size of a file or of memory does not depend on the load. The built folder is ours. A missing measurement, a limit without a measurement and a measurement without a limit are failures, not passes.
+
+**Build order:**
+
+1. Name each limit with its reason in one file. Done when: no limit stands in the code of a check.
+2. Measure and compare. Done when: a planted fault fails each.
+
+- [ ] Write the limits into `tools/limits.json`: name, limit, unit and why it is that number, each taken from a measurement of the present site with room for growth to 5,000 symbols. Done when: every check of this section and the two older ones read their limit there, and a limit nobody measures fails. Cheaper substitute: numbers in the checks.
+- [ ] Limit the weight of the pages: bytes that travel, compressed, for the first picture, for the whole browser and for one symbol's page, and the number of requests. Done when: a planted picture of 300 KB and a planted extra request each fail by name. Cheaper substitute: the size of the folder.
+- [ ] Limit the time on a phone: with the processor four times slower and a line of 1.6 Mbit/s, the time to the first symbols and from a key to its result. Done when: planted work of 200 ms in each fails it. Cheaper substitute: the desktop alone.
+- [ ] Limit the memory of the browser: after 1,000 searches, 200 opened symbols and 100 exports the page holds no more than at the start plus a fixed amount, after the browser has cleaned up. Done when: a planted list that keeps every search fails it. Cheaper substitute: the memory at the start.
+- [ ] Limit what a build uses: the time, the highest memory and the size of the result of `tools/website.py`, and the time and memory of an export of all symbols as one ZIP in the browser. The font is built, and measured, by Impossible Fonts. Done when: a planted doubled result and a planted held copy fail. Cheaper substitute: the time limit of the job.
+- [ ] Run them in `.github/workflows/pages.yml` before each publication and print each measurement beside its limit. Done when: a planted fault stops a publication on a trial branch. Cheaper substitute: a run by hand.
+- [ ] Commit: `test: speed and resource limits`
+
+**Test checkpoint:** `node tools/browser/check.mjs build/site symbols limits` and `python3 -m unittest discover -s tests` exit 0, and each planted fault above fails.
 
 ## Verification
 
