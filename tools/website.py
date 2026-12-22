@@ -21,13 +21,14 @@ from pathlib import Path
 
 import font
 from readme import family, source
-from sync import SDK, Refused, digest, discard, exchange, file_of, parse, rows
+from sync import SDK, Refused, blob, digest, discard, exchange, file_of, parse, rows
 
 ROOT = Path(__file__).resolve().parent.parent
 HOME = "https://iodine.impossibleos.co"
 STYLES = ("regular", "filled", "accent")
 FIRST = 160       # symbols that are in the first page itself
 RELATED = 12
+SHOWS = {"same": "This drawing", "older": "An older drawing", "other": "Another drawing"}
 COPIED = ("style.css", "app.js", "search.js", "export.js", "fonts/inter.woff2", "fonts/plus-jakarta-sans.woff2",
           "fonts/OFL-inter.txt", "fonts/OFL-plus-jakarta-sans.txt")
 
@@ -64,6 +65,7 @@ class Site:
                     self.pictures[s["name"], style, size] = self.inside(svg.decode())
                     self.drawn[file_of(s["name"], style, size, True)] = svg      # both parts in one folder
             self.parts[s["name"]] = 1 if first else 2
+        self.shown = {s["name"]: font.state(s["name"], self.codes[s["name"]], fonts, blob(self.drawn[file_of(s["name"], "regular", 20, True)])) for s in self.symbols}
         self.asset = f"https://github.com/{font.FONTS}/releases/download/{fonts['release']}/{font.ASSET}"
         self.family = family(root)
         self.templates = {name: (root / "site" / name).read_text() for name in ("page.html", "browser.html")}
@@ -118,14 +120,14 @@ class Site:
             facts.append(("Code point", ", ".join(f"<code>{'U+' + c}</code>" for c in codes)))
         else:
             facts.append(("Code point", "None"))
-        there = [c for c in codes if c in self.fonts["codes"]]
-        facts.append(("Iodine font", f"In {escape(self.fonts['release'].removeprefix('v'))}" if there else "Not in the font"))
+        code, shows = self.shown[name]
+        facts.append(("Iodine font", f"{SHOWS[shows]}, in {escape(self.fonts['release'].removeprefix('v'))}" if code else "Not in the font"))
         if s["fluent"]:
             facts.append(("Fluent name", escape(", ".join(s["fluent"]))))
         if self.names[name]:
             facts.append(("Also called", escape(", ".join(self.names[name]))))
         facts.append(("Right to left", "Flips" if s["mirror"] else "Stays as it is"))
-        given = {"name": name, "mirror": "yes" if s["mirror"] else "", "font": self.asset, "code": there[0] if there else "", "c": s.get("c") or "", "more": "yes" if self.parts[name] == 2 else ""}
+        given = {"name": name, "mirror": "yes" if s["mirror"] else "", "font": self.asset, "code": code or "", "shows": shows, "c": s.get("c") or "", "more": "yes" if self.parts[name] == 2 else ""}
         own = "".join(f' data-{k}="{escape(v)}"' for k, v in given.items() if v)
         files = "".join(f'<span>{style.capitalize()} ' + " ".join(f'<a href="/svg/{file_of(name, style, n, True)}" download aria-label="{style.capitalize()}, {n} pixels">{n}</a>' for n in (16, 20)) + "</span>" for style in s["styles"])
         take = (f'<div class="take"{own}><h2>Copy or save</h2>'
@@ -205,6 +207,7 @@ class Site:
         self.files["sitemap.xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                      + "".join(f"<url><loc>{HOME}/{a}</loc></url>\n" for a in addresses) + "</urlset>\n").encode()
         self.links()
+        self.files["data/files.json"] = compact(sorted([*self.files, "data/files.json"]))     # tells the next publication what has to go
         return self.files
 
     def whole(self, licence):
@@ -226,7 +229,7 @@ class Site:
         for s in self.symbols:
             codes = self.codes[s["name"]]
             table.append([s["name"], s["meaning"], roles.index(s["role"]), sum(1 << STYLES.index(x) for x in s["styles"]), int(s["mirror"]),
-                          codes, s["fluent"], next((c for c in codes if c in self.fonts["codes"]), 0), self.names[s["name"]]])
+                          codes, s["fluent"], ["", "other", "older", "same"].index(self.shown[s["name"]][1]), self.names[s["name"]]])
         self.files["data/build.json"] = compact({"from": source(self.root)})     # tells tools/readme.py what a picture shows
         self.files["data/symbols.json"] = compact({"batch": self.batch, "commit": self.commit, "roles": roles, "symbols": table})
         self.files["data/words.json"] = compact({"batch": self.batch, "words": parse((self.root / "site/words.json").read_bytes(), "words.json")})

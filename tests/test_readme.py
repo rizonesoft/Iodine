@@ -207,6 +207,15 @@ class Live(unittest.TestCase):
             self.assertEqual({}, live.differing(folder, home, set(left)))
         self.assertEqual(20, len(asked))
 
+    def test_what_an_earlier_publication_had_is_gone(self):
+        (self.there / "icons/Old").mkdir(parents=True)
+        (self.there / "icons/Old/index.html").write_text("old")
+        self.assertEqual({}, live.differing(self.built, self.home))
+        earlier = ["x.txt", "icons/Old/index.html", "svg/regular/Old.svg"]
+        self.assertEqual({"icons/Old/index.html": "still there"}, live.differing(self.built, self.home, gone=earlier))
+        shutil.rmtree(self.there / "icons/Old")
+        self.assertEqual({}, live.differing(self.built, self.home, {"icons/Old/index.html"}, earlier))
+
     def test_no_answer_is_told(self):
         said = live.differing(self.built, "http://127.0.0.1:9/")
         self.assertEqual(6, len(said))

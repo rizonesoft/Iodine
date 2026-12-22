@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Is the live website the one that was built, and does the family link here?
 
-    python3 tools/live.py <built folder> [--wait <seconds>]   every file, byte for byte
+    python3 tools/live.py <built folder> [--gone <files.json>] [--wait <seconds>]
+                                                              every file, byte for byte; what an earlier list had
+                                                              and this build has not is no longer there
     python3 tools/live.py --family                            the website and README of each member
 """
+import argparse
 import http.client
+import re
 import subprocess
 import sys
 import tempfile
@@ -16,7 +20,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from readme import HERE, HOME, ROOT, family
-from sync import Refused, run
+from sync import Refused, parse, run
 
 MOST, LONGEST = 5_000_000, 20
 PACE, REST = 40, 60      # files a second, and how long to wait when GitHub says it was too many
@@ -46,14 +50,15 @@ def fetch(host, path, most, secure=True):
                 raise
 
 
-def differing(folder, home=HOME, only=None):
-    """{file: what is wrong} for the files of the build, or for those in `only`."""
+def differing(folder, home=HOME, only=None, gone=()):
+    """{file: what is wrong} for the files of the build and those that are gone, or for those in `only`."""
     host, secure = urlsplit(home).netloc, home.startswith("https:")
     turn, full = threading.Lock(), threading.Event()
 
     def look(path):
-        name, want = path.relative_to(folder).as_posix(), path.read_bytes()
+        name = path.relative_to(folder).as_posix()
         # An address nobody has is answered with 404.html.
+        want = (path if path.is_file() else folder / "404.html").read_bytes()
         at, right = ("/no-such-page-here", 404) if name == "404.html" else ("/" + quote(name.removesuffix("index.html") if name.endswith("/index.html") or name == "index.html" else name), 200)
         with turn:                  # one after another through the gate, however many wait for an answer
             if full.is_set():
@@ -68,6 +73,8 @@ def differing(folder, home=HOME, only=None):
         if status == 429:
             full.set()              # nobody asks on: that would only keep the door shut
             return name, TOO_MANY
+        if not path.is_file():
+            return name, None if status == 404 else "still there"
         if status != right:
             return name, "missing" if status == 404 else f"status {status}"
         if body != want:
@@ -77,6 +84,7 @@ def differing(folder, home=HOME, only=None):
     files = sorted(p for p in folder.rglob("*") if p.is_file())
     if not files:
         raise Refused(f"{folder}: no built website")
+    files += [folder / n for n in gone if not (folder / n).is_file()]
     if only is not None:
         files = [p for p in files if p.relative_to(folder).as_posix() in only]
     try:
@@ -156,15 +164,20 @@ def main(words):
             found = backlinks(family(ROOT))
             print("\n".join(f"{name}, {what}: {said}" for name, what, said in found))
             return 0 if all(said == "links here" for _, _, said in found) else 1
-        if len(words) not in (1, 3) or words[0].startswith("-") or len(words) == 3 and (words[1] != "--wait" or not words[2].isdigit()):
-            print(__doc__.strip(), file=sys.stderr)
-            return 2
-        folder, end = Path(words[0]), time.monotonic() + int(words[2] if len(words) == 3 else 0)
-        wrong = differing(folder)
+        parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+        parser.add_argument("folder", type=Path)
+        parser.add_argument("--gone", type=Path)
+        parser.add_argument("--wait", type=int, default=0)
+        given = parser.parse_args(words)
+        folder, end = given.folder, time.monotonic() + given.wait
+        gone = parse(given.gone.read_bytes(), str(given.gone)) if given.gone else []
+        if not isinstance(gone, list) or not all(isinstance(n, str) and re.fullmatch(r"[\w./-]+", n) and ".." not in n for n in gone):
+            raise Refused(f"{given.gone} is no list of files")
+        wrong = differing(folder, gone=gone)
         while wrong and time.monotonic() < end:
             print(f"{len(wrong)} files are not there yet", flush=True)
             time.sleep(REST if TOO_MANY in wrong.values() else 15)
-            wrong = differing(folder, only=set(wrong))      # what was right is not asked for again
+            wrong = differing(folder, only=set(wrong), gone=gone)      # what was right is not asked for again
         status, headers, _ = fetch(urlsplit(HOME).netloc, "/", 0, secure=False)
         if status != 301 or headers["Location"] != HOME:
             wrong["http"] = f"does not lead to {HOME}"

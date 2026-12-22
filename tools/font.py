@@ -10,15 +10,17 @@ import io
 import json
 import re
 import struct
+import subprocess
 import sys
-import tempfile
 import zipfile
 from pathlib import Path
 
-from sync import Refused, digest, github, parse, run
+from sync import Refused, digest, github, parse
 
 FONTS = "rizonesoft/ImpossibleFonts"
 ASSET, MAP, FONT = "iodine.zip", "iodine/docs/iodine-map.json", "iodine/fonts/ttf/Iodine-Regular.ttf"
+SOURCES = "families/iodine/source/sdk/icons/regular"     # there, the SDK's files each release was made from
+MOST = 1 << 24
 
 
 def latest(ask=lambda path: github(path, FONTS)):
@@ -34,9 +36,38 @@ def latest(ask=lambda path: github(path, FONTS)):
 
 
 def download(tag):
-    with tempfile.TemporaryDirectory() as place:
-        run("gh", "release", "download", tag, "-R", FONTS, "-p", ASSET, "-D", place)
-        return (Path(place) / ASSET).read_bytes()
+    """The archive, and never more of it than is allowed."""
+    done = subprocess.run(["curl", "--silent", "--show-error", "--fail", "--location", "--proto", "=https", "--max-time", "120", "--max-filesize", str(MOST), "--",
+                           f"https://github.com/{FONTS}/releases/download/{tag}/{ASSET}"], capture_output=True, timeout=150)
+    if done.returncode:
+        raise Refused(f"{ASSET} of {tag}: {done.stderr.decode(errors='replace').strip()[:200]}")
+    return done.stdout
+
+
+def drawings(tag, ask=lambda path: github(path, FONTS)):
+    """{name: git's digest} of the drawings of Impossible SDK the release was made from."""
+    listed = ask(f"git/trees/{tag}:{SOURCES}")
+    try:
+        found = {e["path"].removesuffix(".20.svg"): e["sha"] for e in listed["tree"] if e["path"].endswith(".20.svg") and re.fullmatch("[0-9a-f]{40}", e["sha"])}
+        if listed["truncated"] is False and found:
+            return found
+    except (KeyError, TypeError, AttributeError):
+        pass
+    raise Refused(f"the drawings {tag} was made from are not listed whole")
+
+
+def state(name, codes, fonts, own):
+    """(code point, what the font shows there): "same", "older", "other", or (None, "") when it has none.
+
+    own is git's digest of the present drawing. The best code point of a symbol counts."""
+    best = (None, "")
+    for code in codes:
+        if code in fonts["codes"]:
+            there = fonts["from"].get(code)
+            what = "other" if there != name else "same" if fonts["drawings"][name] == own else "older"
+            if ["", "other", "older", "same"].index(what) > ["", "other", "older", "same"].index(best[1]):
+                best = (code, what)
+    return best
 
 
 def characters(data):
@@ -81,29 +112,35 @@ def read(tag, sha, archive):
         raise Refused(f"{ASSET} of {tag} is not what its release says: another digest")
     try:
         with zipfile.ZipFile(io.BytesIO(archive)) as files:
-            if files.getinfo(FONT).file_size == 0 or files.getinfo(MAP).file_size > 1 << 24:
+            if not 0 < files.getinfo(FONT).file_size <= MOST >> 1 or files.getinfo(MAP).file_size > MOST:
                 raise Refused(f"{ASSET} of {tag} is damaged")
             listed, has = parse(files.read(MAP), MAP), characters(files.read(FONT))
     except (struct.error, IndexError, ValueError) as error:
         raise Refused(f"{FONT} of {tag} is damaged: {error}") from None
     except (KeyError, zipfile.BadZipFile) as error:
         raise Refused(f"{ASSET} of {tag} is not the Iodine font: {error}") from None
-    codes = {}
+    codes, sources = {}, {}
     for code, entry in listed.items() if isinstance(listed, dict) else ():
         if not re.fullmatch(r"[0-9A-F]{4,6}", code) or not isinstance(entry, dict):
             raise Refused(f"{MAP} of {tag}: a wrong entry {code!r}")
         names = [entry.get("segoe"), entry.get("mdl2")]
         codes[code] = sorted({n for n in names if isinstance(n, str) and re.fullmatch(r"\w+", n)})
+        if entry.get("how") == "SDK" and isinstance(entry.get("source"), str):
+            sources[code] = entry["source"]
     if missing := sorted(c for c in codes if int(c, 16) not in has):
         raise Refused(f"{MAP} of {tag} lists what the font does not have: {', '.join(missing[:5])}")
     if not codes:
         raise Refused(f"{MAP} of {tag} lists no code point")
-    return {"release": tag, "codes": dict(sorted(codes.items()))}
+    return {"release": tag, "codes": dict(sorted(codes.items())), "from": dict(sorted(sources.items()))}
 
 
 def coverage():
     tag, sha = latest()
-    return read(tag, sha, download(tag))
+    found = read(tag, sha, download(tag))
+    known = drawings(tag)
+    if lost := sorted(set(found["from"].values()) - set(known)):
+        raise Refused(f"{tag} names drawings it does not have: {', '.join(lost[:5])}")
+    return {**found, "drawings": {name: known[name] for name in sorted(set(found["from"].values()))}}
 
 
 if __name__ == "__main__":

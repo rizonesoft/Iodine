@@ -241,7 +241,8 @@ export function take(article, ask, tint) {
     const hint = $('.hint');
     hint.textContent = says.join(' ');
     if (font) { /* the font has one drawing for each character: Regular */
-      hint.innerHTML = `The Regular drawing, ${'U+' + d.code}, from <a href="${facts.font}">the Iodine font</a>.`;
+      const shows = {older: 'an older drawing of this symbol', other: 'another drawing'}[facts.shows] ?? 'the Regular drawing';
+      hint.innerHTML = `The font shows ${shows} at ${'U+' + d.code}. <a href="${facts.font}">Get the Iodine font</a>.`;
     }
     try {
       const content = await job().make();

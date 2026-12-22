@@ -181,17 +181,31 @@ const checks = {
   async filters(browser) {
     const page = await open(browser);
     const data = JSON.parse(readFileSync(join(folder, 'data/symbols.json'), 'utf8'));
-    const inFont = new Map(data.symbols.map(s => [s[0], !!s[7]]));
+    const inFont = new Map(data.symbols.map(s => [s[0], ['no', 'other', 'older', 'same'][s[7]]]));
+    const fits = (name, font) => !font || (font === 'other' ? ['other', 'older'] : [font]).includes(inFont.get(name));
     const say = n => n.toLocaleString('en');
-    for (const [style, role, font] of [['regular', 'devices', ''], ['filled', 'devices', ''], ['accent', 'time', 'yes'], ['accent', '', 'no'], ['regular', 'file', 'no'], ['regular', '', '']]) {
+    for (const [style, role, font] of [['regular', 'devices', ''], ['filled', 'devices', ''], ['accent', 'time', 'other'], ['accent', '', 'no'], ['regular', '', 'same'], ['regular', '', 'other'], ['regular', 'file', 'no'], ['regular', '', '']]) {
       await pick(page, 'style', style); await pick(page, 'role', role); await pick(page, 'font', font);
       await settled(page);
-      const open = symbols.filter(s => s.styles.includes(style) && (!font || (font === 'yes') === inFont.get(s.name)));
+      const open = symbols.filter(s => s.styles.includes(style) && fits(s.name, font));
       const want = open.filter(s => !role || s.role === role);
       await page.waitForFunction(t => document.querySelector('#count').textContent.startsWith(t), say(want.length) + ' ');
       assert.deepEqual((await names(page)).slice(0, 20), want.slice(0, 20).map(s => s.name));
       const shown = await page.$$eval('.roles label', all => Object.fromEntries(all.map(l => [l.control.value, l.querySelector('span').textContent])));
       for (const r of Object.keys(shown)) assert.equal(shown[r], say(open.filter(s => !r || s.role === r).length), `${r} in ${style}`);
+    }
+    /* An address saved before the font was compared means: it has the character. */
+    const saved = await open(browser, '/?font=yes');
+    await saved.waitForFunction(t => document.querySelector('#count').textContent.startsWith(t), say(symbols.filter(s => inFont.get(s.name) !== 'no').length) + ' ');
+    /* One of each kind: the page and the export say the same as the list. */
+    const says = {same: [/^This drawing, in/, /shows the Regular drawing at/], older: [/^An older drawing, in/, /shows an older drawing of this symbol at/], other: [/^Another drawing, in/, /shows another drawing at/]};
+    for (const [kind, [fact, hint]] of Object.entries(says)) {
+      const name = [...inFont].find(([, k]) => k === kind)?.[0];
+      if (!name) continue;
+      await page.goto(`${site.address}/icons/${name}/`); await page.waitForSelector('.see pre');
+      assert.match(await page.evaluate(() => [...document.querySelectorAll('.facts dt')].find(d => d.textContent === 'Iodine font').nextElementSibling.textContent), fact, name);
+      await page.selectOption('[name=as]', 'character'); await page.waitForFunction(() => /The font shows/.test(document.querySelector('.hint').textContent));
+      assert.match(await page.textContent('.hint'), hint, name);
     }
   },
 

@@ -1,0 +1,36 @@
+{
+ "README.md#Where do I find a symbol?": {
+  "site/browser.html": "cf768a2a2d610102625880e782ab6e7cdb5098f0bbbc4443b8bdc0e2ed938c53",
+  "site/search.js": "a2af304cdf48215506622669a047e10e27ea7578cae8f3ef7c35d454ed55293b"
+ },
+ "README.md#How do I use a symbol?": {
+  "site/browser.html": "cf768a2a2d610102625880e782ab6e7cdb5098f0bbbc4443b8bdc0e2ed938c53",
+  "site/export.js": "41d9dfc8e4f2cde119b996bc9f52924ce4c11e5b36f9fb1dae2d415a7cc79c79"
+ },
+ "README.md#Which styles are there?": {
+  "design/SPEC.md": "cd54befac4824c708cff5567e6ec03f679f847cce16c5aa8aeccb6c2cb6b1721"
+ },
+ "README.md#Where does each part come from?": {
+  "family.json": "03eff9cbf9fb2863361113f6030adf0f93492ad4f5263e0eb17dd68634823802"
+ },
+ "README.md#Licence": {
+  "LICENSE": "ed99af0449b8eb6a50c9990879188a1abf6010437c1ad907691e4ecf7a0169d6"
+ },
+ "docs/use.md": {
+  "site/export.js": "41d9dfc8e4f2cde119b996bc9f52924ce4c11e5b36f9fb1dae2d415a7cc79c79"
+ },
+ "CONTRIBUTING.md": {
+  ".github/workflows/": "2b01a03a3b85f23abb50d5b6fb1e35ce022029c8899d66c5f403a157a747662c",
+  "LICENSE": "ed99af0449b8eb6a50c9990879188a1abf6010437c1ad907691e4ecf7a0169d6",
+  "CODE_OF_CONDUCT.md": "b93a357641506e4884b9f51562d647f556cc5c5b7d9f30b570b36ae62534c3ce"
+ },
+ "design/SPEC.md": {
+  "site/browser.html": "cf768a2a2d610102625880e782ab6e7cdb5098f0bbbc4443b8bdc0e2ed938c53",
+  "site/page.html": "44830e1fd5e9a90f4062805031b7f1385f00ce7b10f7ded2d452b8fb906c2e3f",
+  "site/style.css": "727977bf8f9e12ce41e48fd3b0dba6d3e9b2b335797a8428f01dea19a055b320",
+  "site/export.js": "41d9dfc8e4f2cde119b996bc9f52924ce4c11e5b36f9fb1dae2d415a7cc79c79"
+ },
+ "identity/README.md": {
+  "tools/identity.py?": "c09350558ae153a4a18f68889f6787825f1c938e2e6f00753a6c64d54f66d3a4"
+ }
+}

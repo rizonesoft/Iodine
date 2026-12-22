@@ -118,7 +118,7 @@ Call it with your surface, your allocator and the place of the top left corner. 
 
 ## With the Iodine font
 
-The font holds fewer symbols than the site. Where it has the symbol, the site also offers its character. The font of the release that the site was built with is linked on every symbol's page.
+The font holds fewer symbols than the site. Where it has the symbol, the site also offers its character. It says beside it whether the font shows this very drawing, an older one or another one. The font of the release that the site was built with is linked on every symbol's page.
 
 ### Character
 

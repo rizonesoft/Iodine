@@ -1,0 +1,87 @@
+name: Drift
+
+# Every six hours everything made or taken here is compared with its source:
+# symbols, icon, README, pictures, guides, the box on GitHub and every file of
+# the live website. What a machine may repair is repaired, tested and published;
+# the rest becomes one issue for each row of family.json.
+on:
+  schedule:
+    - cron: "53 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never beside the hourly sync: both push.
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
+jobs:
+  look:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      issues: write
+    outputs:
+      commit: ${{ steps.drift.outputs.commit }}
+      pushed: ${{ steps.drift.outputs.pushed }}
+      publish: ${{ steps.drift.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: A browser
+        run: tools/browser/install.sh chromium
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/website.py --out build/site
+      - name: Every symbol in every form
+        run: node tools/browser/every.mjs build/site symbols > build/forms.jsonl || [ -s build/forms.jsonl ]
+      # Since when each finding stands. A lost cache starts the day anew.
+      - uses: actions/cache/restore@v5
+        with:
+          path: build/drift.json
+          key: drift-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: drift-
+      - id: drift
+        name: Compare and repair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/drift.py --push --built build/site --forms build/forms.jsonl --memory build/drift.json
+      - uses: actions/cache/save@v5
+        if: always() && hashFiles('build/drift.json') != ''
+        with:
+          path: build/drift.json
+          key: drift-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # A push made with GitHub's own token starts nothing, so its tests are part of this run.
+  tests:
+    needs: look
+    if: always() && (needs.look.outputs.pushed || needs.look.outputs.publish)
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+    with:
+      commit: ${{ needs.look.outputs.commit }}
+
+  site:
+    needs: [look, tests]
+    if: always() && needs.look.outputs.publish && needs.tests.result == 'success'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    with:
+      commit: ${{ needs.look.outputs.commit }}

@@ -8,7 +8,11 @@ on:
     branches: [main]
     paths: [symbols/**, site/**, family.json, identity/**, tools/**, tests/searches.json, .github/workflows/pages.yml]
   workflow_dispatch:
-  workflow_call:
+  workflow_call:   # sync.yml and drift.yml, for the commit they tested
+    inputs:
+      commit:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -19,8 +23,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  # A tested commit is not published when main has moved on in what the website is made of: that push publishes for itself.
+  turn:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.turn.outputs.go }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit || 'main' }}
+      - id: turn
+        run: |
+          git fetch --quiet --depth 1 origin main
+          if git diff --quiet HEAD FETCH_HEAD -- symbols site family.json identity tools; then echo go=yes >> "$GITHUB_OUTPUT"; else echo "main has moved on"; fi
+
+  build:
+    needs: turn
+    if: needs.turn.outputs.go
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -28,7 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main   # the newest, so that a run started again never brings an old site back
+          ref: ${{ inputs.commit || 'main' }}   # the newest, so that a run started again never brings an old site back
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -62,10 +83,12 @@ jobs:
       name: github-pages
       url: https://iodine.impossibleos.co/
     steps:
+      - name: What the website holds now
+        run: curl -fsSL --max-time 60 "https://iodine.impossibleos.co/data/files.json?v=$RANDOM" -o earlier.json || echo '[]' > earlier.json
       - uses: actions/deploy-pages@v5
       - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ inputs.commit || 'main' }}
           path: source
       - uses: actions/download-artifact@v8
         with:
@@ -80,4 +103,4 @@ jobs:
             sleep 15
           done
           mkdir built && tar -xf artifact.tar -C built
-          python3 source/tools/live.py built --wait 900   # every file, not only the name of the batch
+          python3 source/tools/live.py built --gone earlier.json --wait 900   # every file, not only the name of the batch

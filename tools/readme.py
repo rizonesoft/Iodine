@@ -36,8 +36,8 @@ def family(root):
 
 def source(root):
     """What the pictures show: the website's own files, the symbols and the icon."""
-    files = [*sorted((root / "site").glob("*.*")), root / "symbols/index.json", root / "symbols/sync.json", root / "identity/brand.json", root / "family.json", Path(__file__).parent / "browser/pictures.mjs"]
-    return digest(b"".join(digest(p.read_bytes()).encode() for p in files))
+    files = [*sorted((root / "site").glob("*.*")), root / "symbols/index.json", root / "symbols/sync.json", root / "identity/brand.json", Path(__file__).parent / "browser/pictures.mjs"]
+    return digest(b"".join(digest(p.read_bytes()).encode() for p in files) + json.dumps(family(root)).encode())
 
 
 def parts(root):

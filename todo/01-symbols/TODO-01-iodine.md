@@ -238,7 +238,11 @@ The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns 
 
 **Phase:** 1
 **Needs:** none
-**Surface:** no
+**Surface:** yes
+**Fidelity:** `design/SPEC.md`
+**Job:** A programmer sees before copying a character whether the font shows this very drawing.
+**Treatment:** as the filter and the facts of §2
+**Chrome:** as §2
 **Threat model:** `tools/drift.py` runs on GitHub every six hours with the token of this repository alone, one run at a time and never beside the hourly sync, and on the operator's computer for the shortcuts. Commits, releases, icons and pages of the other repositories are foreign: they are read with limits, held against the rules of `tools/sync.py`, `tools/font.py` and `tools/identity.py` before anything here is replaced, and never run. Names and text that come from them are escaped in an issue. A network that fails, an answer that is cut off, a limit of GitHub, a push that meets another one, a run that is cut off and two runs that meet leave the old state, and nothing is reported as equal that was not compared. The repair may write only the files `family.json` calls made or copied, never `symbols/` by any way but the sync, and never prose.
 
 **Corrected 2026-12-23, before the build:**
@@ -251,6 +255,18 @@ The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns 
 - GitHub answered "too many requests" after 8,748 files in 36 seconds. The live copy is read at 40 files a second, about six minutes for all, and a file that was not read is unreachable, never equal and never changed.
 - A guide is compared through `docs/sources.json`: each guide or part names the files it speaks of with their digest when a person or an agent last read the text against them. A changed source makes the guide stale until it is read again and the digest is written with `tools/drift.py --read <guide>`. Links are asked with a limit of 20 seconds; one that fails is asked again in the next run before it becomes an issue.
 - The operator's own shortcuts are checked by `tools/shortcuts.py --check` on their computer at each start of a run, because GitHub cannot see them.
+- After the plan review of 2026-12-22, these are settled:
+  - **What each finding leads to.** Generated or copied and not equal: made or taken again, committed and published. Published and not equal: published again. A source with a fault (a drawing the rules of the sync refuse, one that draws nothing, a symbol without a file), a stale guide, a dead link, the description and the topics: an issue and nothing else. Not reached: the last good copy stays, and an issue when it lasts a day. One finding never keeps another from its own way. The run is red only when a repair failed or the tool itself did.
+  - **One repair, one commit.** The repair works in a worktree of the newest main, as the sync does, so an edit that is not committed is never touched, a full disk or a stop in between leaves nothing behind but that worktree, and the next run clears it. A file in `identity/` that nobody lists stops that repair.
+  - **What is tested is what is published.** `pages.yml` takes the commit to build. The sync and the drift run call it only after the tests of that very commit passed. When main has moved on in what the website is made of, it stops there, because the push that moved it publishes for itself. A repair that was pushed and not published is found by the next run as a difference of the live copy.
+  - **Limits.** The archive of the font holds at most 16 MB and its font 8 MB. Brand's files are listed with size and digest by GitHub's API first, 8 MB each at most, and fetched one by one against that digest, so no repository is fetched whole.
+  - **Old pages.** A name in `symbols/moved.json` keeps its page that leads on or says it is gone, and stands in no list. Every other page needs a symbol. The website publishes `data/files.json`, the list of its files; after each publication every file that the earlier list had and the new one has not must answer 404.
+  - **Pictures.** Every symbol in each style and both drawings is made as PNG by the site's own code in a browser and compared in pixels with the SDK's file; the frames of ICO are those pictures, compared for each symbol at 16 and 20 pixels. The ZIP is read back by name and digest.
+  - **The font.** For each code point `iodine-map.json` says which drawing it has and from which set. Same: from the SDK, under this symbol's name, with the very bytes of the present 20 pixel drawing. Older: under this name with other bytes. Other: from another set or under another name. None. A symbol with more than one code point offers the best one, in this order. A list of the release that is cut off, or that lacks a file the map names, is refused.
+  - **On the website.** The filter is called "In the Iodine font" with All, Same, Other and No. Other holds the older drawings too, whose page says "An older drawing". An address saved with `font=yes` goes on meaning that the font has the character, whichever drawing.
+  - **Since when.** `build/drift.json` holds for each finding when it was first seen. The cache of GitHub's runs carries it from run to run; a lost cache starts the day anew. A finding that is gone leaves it; one that could not be looked at stays as it was, and so does its issue.
+  - **Description and topics** stand in `family.json` as `about`. GitHub's own run compares. `python3 tools/drift.py --here`, which every run of the plan starts with on the operator's computer, writes them, reads them back, and checks and repairs the shortcuts. Without the right to write it says so.
+  - **Guides.** A part is `file` or `file#heading`. `--read` changes that part alone, refuses a part or a source it does not know, and is written whole.
 
 **Build order:**
 
@@ -272,24 +288,37 @@ The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns 
 
 ## 6. Speed and resource limits
 
-The operator wants tests of speed and of low resource use in every repository of the family (2026-12-22, 20:44). Two limits stand already in `tools/browser/check.mjs`: `firstPicture` (the first symbols within 1000 ms on a line of 1.6 Mbit/s) and `answersQuickly` (each key press answered within 50 ms). This section puts all limits in one place and adds what is not measured yet.
+> **Started:** 2026-12-22T23:36:53Z
+
+The operator wants tests of speed and of low resource use in every repository of the family (2026-12-22, 20:44). Some limits stand already in `tools/browser/check.mjs`: `firstPicture` (the first symbols within 1000 ms on a line of 1.6 Mbit/s), `answersQuickly` (each key press answered within 50 ms) and `everySymbolInTheGrid` (50 ms of work for a step). This section puts all limits in one place and adds what is not measured yet.
 
 **Phase:** 1
 **Needs:** none
 **Surface:** no
 **Threat model:** the measurements run on GitHub's Linux machine before each publication and on a developer's own computer, which may be busy: a time is compared as it is measured and never corrected, and the size of a file or of memory does not depend on the load. The built folder is ours. A missing measurement, a limit without a measurement and a measurement without a limit are failures, not passes.
 
+**Corrected 2026-12-23, before the build:**
+
+- Three limits stand in `check.mjs`, not two: the first picture (1000 ms), each key (50 ms) and one step of scrolling through the grid (50 ms of work). All three move into `tools/limits.json`.
+- The measurements of the browser are cases of `tools/browser/check.mjs` under the name `limits`, in Chromium only, because only its tools give the bytes that travelled, a slower processor and the memory after a clean-up. The build is measured by `tools/website.py --measure <file>`, in the workflow that builds what is published, and `check.mjs limits` reads that file, so one table shows all.
+- One helper, `within(name, value)`, compares. It refuses a name that is not in the file, collects each value, and at the end the run fails when a limit of the file was not measured. So neither list can outgrow the other.
+- Bytes are those `serve.mjs` sends, compressed as GitHub Pages compresses, counted by the browser's own tools with an empty cache. A request to another address is a fault of its own.
+- Memory is the used heap after the browser's collector has run twice, taken after a first round of the same work, so that what is kept once is not counted as growth.
+- The time of a build is told and has a wide limit, because GitHub's machines differ; its highest memory and its size are exact. Two builds in a row are not made for this.
+- Room for 5,000 symbols: the site of today has 2,549. What grows with the number of symbols is measured with the present ones, and its limit is the measured value times two, rounded up; what does not grow gets a quarter more.
+- A planted fault is a changed copy of the built site or a slower page, in `tests/test_limits.py`, small enough to run in the queue. That a failing check stops the publication follows from the order of the steps in `pages.yml` and is tested on that file; no trial branch is needed.
+
 **Build order:**
 
 1. Name each limit with its reason in one file. Done when: no limit stands in the code of a check.
 2. Measure and compare. Done when: a planted fault fails each.
 
-- [ ] Write the limits into `tools/limits.json`: name, limit, unit and why it is that number, each taken from a measurement of the present site with room for growth to 5,000 symbols. Done when: every check of this section and the two older ones read their limit there, and a limit nobody measures fails. Cheaper substitute: numbers in the checks.
+- [ ] Write the limits into `tools/limits.json`: name, limit, unit and why it is that number, each taken from a measurement of the present site with room for growth to 5,000 symbols. Done when: every check of this section and the three older ones read their limit there, and a limit nobody measures fails. Cheaper substitute: numbers in the checks.
 - [ ] Limit the weight of the pages: bytes that travel, compressed, for the first picture, for the whole browser and for one symbol's page, and the number of requests. Done when: a planted picture of 300 KB and a planted extra request each fail by name. Cheaper substitute: the size of the folder.
 - [ ] Limit the time on a phone: with the processor four times slower and a line of 1.6 Mbit/s, the time to the first symbols and from a key to its result. Done when: planted work of 200 ms in each fails it. Cheaper substitute: the desktop alone.
 - [ ] Limit the memory of the browser: after 1,000 searches, 200 opened symbols and 100 exports the page holds no more than at the start plus a fixed amount, after the browser has cleaned up. Done when: a planted list that keeps every search fails it. Cheaper substitute: the memory at the start.
 - [ ] Limit what a build uses: the time, the highest memory and the size of the result of `tools/website.py`, and the time and memory of an export of all symbols as one ZIP in the browser. The font is built, and measured, by Impossible Fonts. Done when: a planted doubled result and a planted held copy fail. Cheaper substitute: the time limit of the job.
-- [ ] Run them in `.github/workflows/pages.yml` before each publication and print each measurement beside its limit. Done when: a planted fault stops a publication on a trial branch. Cheaper substitute: a run by hand.
+- [ ] Run them in `.github/workflows/pages.yml` before each publication and print each measurement beside its limit. Done when: the step stands before the publication and nothing lets the run go on after it fails, which a test holds. Cheaper substitute: a run by hand.
 - [ ] Commit: `test: speed and resource limits`
 
 **Test checkpoint:** `node tools/browser/check.mjs build/site symbols limits` and `python3 -m unittest discover -s tests` exit 0, and each planted fault above fails.

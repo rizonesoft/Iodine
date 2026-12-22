@@ -4,5 +4,18 @@
   {"name": "Impossible SDK", "short": "SDK", "address": "https://sdk.impossibleos.co/", "repository": "rizonesoft/ImpossibleSDK"},
   {"name": "Impossible Brand", "short": "Brand", "address": "https://brand.impossibleos.co/", "repository": "rizonesoft/ImpossibleBrand"},
   {"name": "Impossible Fonts", "short": "Fonts", "address": "https://fonts.impossibleos.co/", "repository": "rizonesoft/ImpossibleFonts"}
+ ],
+ "about": {"description": "The interface symbols of Impossible OS: browse, search and export them as SVG, PNG, code and font.", "homepage": "https://iodine.impossibleos.co", "topics": ["fluent-design", "icon-font", "icons", "impossible-os", "svg-icons", "ui-icons", "windows-11"]},
+ "rows": [
+  {"name": "symbols", "owner": "rizonesoft/ImpossibleSDK", "there": "icons/, the newest main with green checks", "here": ["symbols/"], "kind": "copy"},
+  {"name": "icon", "owner": "rizonesoft/ImpossibleBrand", "there": "identity/programs/iodine/", "here": ["identity/"], "kind": "copy"},
+  {"name": "letters", "owner": "Inter and Plus Jakarta Sans, under the SIL Open Font License", "there": "site/fonts/taken.json", "here": ["site/fonts/"], "kind": "copy"},
+  {"name": "font", "owner": "rizonesoft/ImpossibleFonts", "there": "the latest release, iodine.zip", "here": [], "kind": "pin"},
+  {"name": "readme", "owner": "rizonesoft/Iodine", "there": "tools/readme.py", "here": ["README.md"], "kind": "made"},
+  {"name": "pictures", "owner": "rizonesoft/Iodine", "there": "tools/readme.py --pictures", "here": ["docs/images/"], "kind": "made"},
+  {"name": "website", "owner": "rizonesoft/Iodine", "there": "tools/website.py", "here": [], "kind": "live"},
+  {"name": "about", "owner": "rizonesoft/Iodine", "there": "about, in this file", "here": [], "kind": "live"},
+  {"name": "links", "owner": "the repositories in links", "there": "their website and README", "here": [], "kind": "live"},
+  {"name": "guides", "owner": "rizonesoft/Iodine", "there": "docs/sources.json", "here": ["README.md", "docs/use.md", "CONTRIBUTING.md"], "kind": "docs"}
  ]
 }

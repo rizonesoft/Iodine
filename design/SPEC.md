@@ -58,7 +58,7 @@ Settings, one row each:
 - **Colour** and **Accent colour**: a row each, label at the start and the colour field at the end, the two fields under each other whatever the labels do; colour fields, with "Reset" when changed. At first the theme's text and accent.
 - **Direction**: left to right, right to left. Right to left turns the symbols that flip.
 - **Names**: hidden, shown. At first hidden.
-- **In the font**: all, in Iodine, not in Iodine.
+- **In the font**: all, same (the font shows this very drawing), other (it shows an older or another one), no.
 - **Role**: all or one, with counts under the present search and filters; a role without a symbol is dimmed.
 
 ## A symbol

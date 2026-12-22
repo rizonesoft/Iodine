@@ -1,0 +1,501 @@
+"""tools/drift.py: each kind of drift is planted, found by name, and repaired or told."""
+import base64
+import contextlib
+import io
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+import zipfile
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+from sdk import ROOT, Sdk, git, sync
+from test_website import FONTS, Small
+import drift
+import identity
+import live
+import readme
+import website
+from sync import Refused, Unreached, blob
+
+COMMIT = "b" * 40
+
+
+class Brand:
+    """Impossible Brand as GitHub's API tells of it."""
+    def __init__(self):
+        self.files = {there: (ROOT / "identity" / name).read_bytes() for name, there in identity.FILES.items()}
+        self.commit = COMMIT
+
+    def __call__(self, path):
+        if path.startswith("commits?"):
+            return [{"sha": self.commit}]
+        if path.startswith("git/trees/"):
+            return {"truncated": False, "tree": [{"path": p, "type": "blob", "sha": blob(d), "size": len(d)} for p, d in self.files.items()]}
+        return {"content": base64.b64encode(next(d for d in self.files.values() if blob(d) == path.split("/")[-1])).decode()}
+
+
+class Whole(unittest.TestCase):
+    """This repository with three symbols, its origin, and all others it takes from."""
+    def setUp(self):
+        self.temp = Path(tempfile.mkdtemp(prefix="iodine-"))
+        self.addCleanup(shutil.rmtree, self.temp, True)
+        self.sdk, self.brand = Sdk(self.temp / "sdk"), Brand()
+        self.sdk.commit()
+        home = self.temp / "first"
+        (home / "build").mkdir(parents=True)
+        for path in ("site", "docs/images", ".github", "design"):
+            shutil.copytree(ROOT / path, home / path)
+        (home / "tools").mkdir()
+        shutil.copy(ROOT / "tools/identity.py", home / "tools")
+        for path in ("family.json", "README.md", "LICENSE", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "docs/use.md", "docs/sources.json"):
+            shutil.copy(ROOT / path, home / path)
+        (home / ".gitignore").write_text("build/\n")
+        (home / "identity").mkdir()
+        shutil.copy(ROOT / "identity/README.md", home / "identity")
+        git(home, "init", "-q", "-b", "main")
+        self.keep(home)
+        with contextlib.redirect_stdout(io.StringIO()):
+            identity.take(home, COMMIT, self.brand)
+            sync.sync(home, str(self.sdk.place), self.sdk.ask)
+            readme.main([], home)
+        self.picture(home)
+        for guide in drift.sources(home):
+            drift.read(home, guide)
+        self.keep(home)
+        self.origin = self.temp / "origin.git"
+        git(self.temp, "clone", "-q", "--bare", str(home), str(self.origin))
+        git(self.temp, "clone", "-q", str(self.origin), "home")
+        self.home = self.temp / "home"
+        (self.home / "build").mkdir()
+        self.at = self.where(self.home)
+
+    def picture(self, home):
+        made = json.loads((home / "docs/images/made.json").read_text())
+        made["from"] = readme.source(home)
+        (home / "docs/images/made.json").write_text(json.dumps(made))
+
+    def keep(self, home, words="kept"):
+        git(home, "add", "-A")
+        git(home, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", words)
+
+    def where(self, root):
+        at = drift.At(root)
+        said = json.loads((ROOT / "family.json").read_text())["about"]
+        at.sdk, at.url, at.brand = self.sdk.ask, str(self.sdk.place), self.brand
+        at.fonts = lambda path: {"tag_name": "v9.9", "assets": [{"name": "iodine.zip", "digest": "sha256:" + "0" * 64}]}
+        at.here = lambda path: dict(said)
+        at.backlinks = lambda: [("Impossible OS", "website", "links here")]
+        at.status = lambda address: 200
+        return at
+
+    def states(self, at=None):
+        self.found = drift.look(at or self.at)
+        return {name: drift.state(f) for name, f in self.found.items() if f}
+
+    def said(self, name):
+        return " | ".join(f.what for f in self.found[name])
+
+    def push(self, at=None, **more):
+        at, failed = at or self.at, {}
+        at.found = drift.look(at)
+        with contextlib.redirect_stdout(io.StringIO()):
+            commit = sync.push(at.root, make=lambda tree: drift.repair(tree, at, failed, lambda _: None))
+        git(at.root, "pull", "-q")
+        return commit, failed
+
+
+class Check(Whole):
+    def test_everything_in_step_is_told_so_and_left_alone(self):
+        self.assertEqual({}, self.states())
+        self.assertEqual((None, {}), self.push())
+
+    def test_each_planted_drift_is_found_by_name(self):
+        home, about = self.home, json.loads((self.home / "family.json").read_text())["about"]
+
+        def edit(path, change=lambda text: text + "\n"):
+            return lambda: (home / path).write_text(change((home / path).read_text()))
+        for row, state, name, plant in (
+            ("symbols", "changed", "regular/Save.svg", edit("symbols/regular/Save.svg")),
+            ("symbols", "changed", "regular/Save.svg", lambda: (home / "symbols/regular/Save.svg").unlink()),
+            ("icon", "changed", "icon.svg", edit("identity/icon.svg")),
+            ("letters", "changed", "inter.woff2", lambda: (home / "site/fonts/inter.woff2").write_bytes(b"x")),
+            ("readme", "changed", "README.md, counts", edit("README.md", lambda t: t.replace("3 symbols", "4 symbols"))),
+            ("readme", "changed", "README.md, family", edit("README.md", lambda t: t.replace("(https://fonts.", "(https://font."))),
+            ("pictures", "changed", "docs/images", lambda: (home / "docs/images/site-dark.png").write_bytes(b"x")),
+            ("pictures", "changed", "docs/images", edit("site/style.css")),
+            ("about", "changed", "description", lambda: setattr(self.at, "here", lambda _: {**about, "description": "old"})),
+            ("about", "changed", "topics", lambda: setattr(self.at, "here", lambda _: {**about, "topics": ["icons"]})),
+            ("guides", "changed", "docs/use.md speaks of site/export.js", edit("site/export.js", lambda t: t.replace("[16, 20, 24,", "[16, 20, 28,", 1))),
+            ("guides", "changed", "identity/README.md speaks of tools/identity.py?", edit("tools/identity.py", lambda t: t.replace("--check", "--look", 1))),
+            ("guides", "changed", "CONTRIBUTING.md speaks of .github/workflows/", lambda: (home / ".github/workflows/sync.yml").rename(home / ".github/workflows/hourly.yml")),
+            ("guides", "changed", "README.md#Licence speaks of LICENSE, which is not there", lambda: (home / "LICENSE").unlink()),
+            ("guides", "changed", "answers 404", lambda: setattr(self.at, "status", lambda a: 404 if "ImpossibleFonts" in a else 200)),
+            ("website", "changed", "site/new.png was made or taken", lambda: ((home / "site/new.png").write_bytes(b"x"), git(home, "add", "-A"))),
+        ):
+            with self.subTest(row=row, name=name):
+                plant()
+                self.assertEqual(state, self.states().get(row))
+                self.assertIn(name, self.said(row))
+                git(home, "reset", "-q", "--hard")
+                git(home, "clean", "-qfd")
+                self.at = self.where(home)
+        self.assertEqual({}, self.states())
+
+    def test_a_guide_that_was_read_is_in_step_and_only_that_one(self):
+        (self.home / "site/export.js").write_text("// other\n")
+        self.states()
+        self.assertIn("docs/use.md speaks", self.said("guides"))
+        self.assertIn("design/SPEC.md speaks", self.said("guides"))
+        drift.read(self.home, "docs/use.md")
+        self.states()
+        self.assertNotIn("docs/use.md speaks", self.said("guides"))
+        self.assertIn("design/SPEC.md speaks", self.said("guides"))
+        before = (self.home / "docs/sources.json").read_bytes()
+        (self.home / "LICENSE").unlink()
+        for guide, words in (("nothing.md", "has no nothing.md"), ("README.md#Licence", "not there: LICENSE")):
+            with self.assertRaisesRegex(Refused, words):
+                drift.read(self.home, guide)
+        self.assertEqual(before, (self.home / "docs/sources.json").read_bytes())
+
+    def test_who_does_not_answer_is_never_in_step(self):
+        def silent(*_):
+            raise Unreached("no answer")
+        self.at.sdk = self.at.brand = self.at.fonts = self.at.here = silent
+        self.at.backlinks = lambda: [("Impossible OS", "website", "not read: no answer")]
+        self.at.status = lambda address: 0
+        self.assertEqual(dict.fromkeys(("symbols", "icon", "font", "about", "links", "guides"), "unreachable"), self.states())
+        self.assertEqual((None, {}), self.push()[:1] + ({},))
+
+    def test_the_table_has_a_row_for_each_thing_and_no_other(self):
+        file = self.home / "family.json"
+        good = json.loads(file.read_text())
+        for change in (lambda d: d["rows"].pop(), lambda d: d["rows"].append(d["rows"][0]), lambda d: d["rows"][0].update(kind="other"), lambda d: d["rows"][0].pop("owner"), lambda d: d.pop("about")):
+            data = json.loads(json.dumps(good))
+            change(data)
+            file.write_text(json.dumps(data))
+            with self.assertRaisesRegex(Refused, "family.json"):
+                drift.look(self.at)
+
+
+class Workflows(unittest.TestCase):
+    def test_only_a_tested_commit_is_published_and_two_runs_never_push_at_once(self):
+        text = {name: (ROOT / f".github/workflows/{name}.yml").read_text() for name in ("drift", "sync", "pages", "tests")}
+        for name in ("drift", "sync"):
+            self.assertRegex(text[name], r"concurrency:\n  group: sync\n  cancel-in-progress: false")
+            site = text[name].split("\n  site:\n")[1]
+            self.assertRegex(site, r"needs: \[\w+, tests\]")
+            commit = re.search(r"commit: (.+)", site)[1]
+            self.assertEqual(commit, re.search(r"commit: (.+)", text[name].split("\n  tests:\n")[1].split("\n  site:\n")[0])[1])
+        self.assertNotIn("always()", text["sync"].split("\n  site:\n")[1])
+        self.assertIn("needs.tests.result == 'success'", text["drift"].split("\n  site:\n")[1])
+        self.assertEqual(3, text["pages"].count("ref: ${{ inputs.commit || 'main' }}"))
+        self.assertIn("--memory build/drift.json", text["drift"])
+
+
+class Repair(Whole):
+    def plant(self, change):
+        """A drift that is on GitHub."""
+        change(self.home)
+        self.keep(self.home, "drift")
+        git(self.home, "push", "-q", "origin", "HEAD:main")
+
+    def test_what_is_made_or_taken_is_put_right_in_one_commit(self):
+        def spoil(home):
+            (home / "symbols/regular/Save.svg").write_text("x")
+            (home / "identity/icon.svg").write_text("<svg x")
+            (home / "README.md").write_text((home / "README.md").read_text().replace("3 symbols", "9 symbols"))
+        whole = {p: (self.home / p).read_bytes() for p in ("symbols/regular/Save.svg", "identity/icon.svg", "README.md")}
+        self.plant(spoil)
+        self.assertEqual({"symbols", "icon", "readme"}, set(self.states()))
+        commit, failed = self.push()
+        self.assertEqual({}, failed)
+        self.assertEqual("repair: symbols, icon, readme as the source has it", git(self.home, "log", "-1", "--format=%s", commit))
+        self.assertEqual(whole, {p: (self.home / p).read_bytes() for p in whole})
+        self.assertEqual({}, self.states())
+        self.assertIsNone(self.push()[0])
+
+    def test_a_new_icon_of_brand_and_a_new_batch_of_the_sdk_are_taken(self):
+        self.brand.files["icon/icon.svg"], self.brand.commit = b"<svg new/>", "c" * 40
+        self.sdk.seeds["Add"] = 9
+        self.sdk.commit()
+        self.assertEqual({"symbols": "behind", "icon": "behind", }, self.states())
+        self.assertIn("identity/icon.svg, drawn anew", self.said("icon"))
+        self.push()
+        self.assertEqual(b"<svg new/>", (self.home / "identity/icon.svg").read_bytes())
+        self.assertEqual("c" * 40, json.loads((self.home / "identity/brand.json").read_text())["commit"])
+        self.assertEqual({"pictures": "changed"}, self.states())       # they show the website of before
+
+    def test_a_wrong_source_is_told_and_nothing_of_it_is_taken(self):
+        before = git(self.home, "ls-tree", "-r", "HEAD", "symbols")
+        self.sdk.commit(change=lambda icons: (icons / "regular/Save.svg").write_text("<svg onload='x'/>"))
+        self.assertEqual({"symbols": "behind"}, self.states())
+        self.assertIn("regular/Save.svg", self.said("symbols"))
+        self.assertEqual(["person"], [f.how for f in self.found["symbols"]])
+        self.assertEqual((None, {}), self.push())
+        self.assertEqual(before, git(self.home, "ls-tree", "-r", "HEAD", "symbols"))
+
+    def test_a_file_nobody_lists_keeps_the_icon_as_it_is(self):
+        self.plant(lambda home: ((home / "identity/mine.txt").write_text("mine"), (home / "identity/icon.svg").write_text("<svg x")))
+        self.assertEqual({"icon": "changed"}, self.states())
+        self.assertEqual((None, {}), self.push())
+        self.assertEqual("mine", (self.home / "identity/mine.txt").read_text())
+        with self.assertRaisesRegex(Refused, "nobody lists.*mine.txt"):
+            identity.take(self.home, COMMIT, self.brand)
+
+    def test_a_repair_that_fails_is_told_and_the_others_go_on(self):
+        self.plant(lambda home: ((home / "symbols/regular/Save.svg").write_text("x"), (home / "identity/icon.svg").write_text("<svg x")))
+        with mock.patch.object(identity, "exchange", side_effect=OSError(28, "No space left on device")):
+            commit, failed = self.push()
+        self.assertEqual(["icon"], list(failed))
+        self.assertEqual("<svg x", (self.home / "identity/icon.svg").read_text())
+        self.assertEqual("repair: symbols as the source has it", git(self.home, "log", "-1", "--format=%s", commit))
+        self.assertEqual(["icon"], list(self.states()))
+
+    def test_an_edit_that_is_not_committed_is_never_touched(self):
+        self.plant(lambda home: (home / "identity/icon.svg").write_text("<svg x"))
+        (self.home / "docs/use.md").write_text("mine, not finished")
+        self.at.found = drift.look(self.at)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(sync.push(self.home, make=lambda tree: drift.repair(tree, self.at, {})))
+        self.assertEqual("mine, not finished", (self.home / "docs/use.md").read_text())
+
+    def test_the_pictures_come_from_a_build_of_what_is_there(self):
+        self.plant(lambda home: (home / "site/style.css").write_text((home / "site/style.css").read_text() + "\n"))
+        self.at.built = self.temp / "built"
+        (self.at.built / "data").mkdir(parents=True)
+
+        def shot(*command, **_):
+            for name in readme.PICTURES:
+                (Path(command[3]) / name).write_bytes(b"new")
+        for made_from, right in (("older", None), (readme.source(self.home), "repair: pictures as the source has it")):
+            (self.at.built / "data/build.json").write_text(json.dumps({"from": made_from}))
+            with mock.patch.object(readme, "run", shot), mock.patch.dict(drift.CHECKS, website=lambda at: []), mock.patch.object(self.at, "answer", lambda _: "/v9.9/iodine.zip"):
+                commit, failed = self.push()
+            self.assertEqual({}, failed)
+            self.assertEqual(right, commit and git(self.home, "log", "-1", "--format=%s", commit))
+
+
+class Issues(unittest.TestCase):
+    def setUp(self):
+        self.open, self.said, self.known, self.hour = {}, [], {}, 0
+
+    def ask(self, method, path, data):
+        if method == "GET":
+            return [{"title": t, "number": n, "body": b} for t, (n, b) in self.open.items()]
+        self.said.append((method, path))
+        if path == "issues":
+            self.assertNotIn(data["title"], self.open)
+            self.open[data["title"]] = (len(self.said), data["body"])
+        elif data.get("state") == "closed":
+            self.open = {t: v for t, v in self.open.items() if str(v[0]) != path.split("/")[1]}
+
+    def run_after(self, hours, **found):
+        """A run on a new machine: only what is remembered comes with it."""
+        self.hour += hours
+        rows = {"symbols": [], "guides": [], **found}
+        self.known = drift.remember(json.loads(json.dumps(self.known)), rows, self.hour * 3600)
+        drift.issues(rows, self.known, self.hour * 3600, self.ask, lambda _: None)
+
+    def test_a_fault_opens_one_issue_and_closes_it(self):
+        fault = [drift.Found("behind", "Save: `wrong`\n## x", "person")]
+        self.run_after(0, symbols=fault)
+        self.run_after(6, symbols=fault)
+        self.assertEqual([("POST", "issues")], self.said)
+        body = self.open["Drift: symbols"][1]
+        self.assertIn("Save:  wrong  ## x\n```", body)
+        self.assertIn("Since 1970-01-01 00:00 UTC", body)
+        self.run_after(6)
+        self.assertEqual({}, self.open)
+
+    def test_silence_becomes_an_issue_after_a_day_and_never_closes_one(self):
+        silent, fault = [drift.Found("unreachable", "no answer")], [drift.Found("changed", "old", "person")]
+        for _ in range(4):
+            self.run_after(6, symbols=silent)
+        self.assertEqual({}, self.open)
+        self.run_after(6, symbols=silent)
+        self.assertEqual(["Drift: symbols"], list(self.open))
+        self.run_after(6)
+        self.assertEqual({}, self.open)
+        self.run_after(6, symbols=silent)           # it answered in between: the day starts anew
+        self.assertEqual({}, self.open)
+        self.run_after(6, guides=fault)
+        self.run_after(6, guides=silent)
+        self.assertEqual(["Drift: guides"], list(self.open))
+
+    def test_what_is_repaired_or_waits_for_others_opens_none(self):
+        self.run_after(0, symbols=[drift.Found("changed", "x", "repair")], guides=[drift.Found("behind", "x", "wait")])
+        self.run_after(48, symbols=[drift.Found("changed", "x", "publish")], guides=[drift.Found("behind", "x", "wait")])
+        self.assertEqual([], self.said)
+
+
+class Here(Whole):
+    def go(self, shortcuts=lambda *_: 0, write=None):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as wrong:
+            return drift.here(self.at, write or self.write, shortcuts), wrong.getvalue()
+
+    def write(self, name, value):
+        self.box[name] = value
+
+    def github(self, path):
+        return {"workflow_runs": [{"created_at": self.last}]} if path else self.box
+
+    def setUp(self):
+        super().setUp()
+        self.last = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        said, runs = self.at.here, self.github
+        self.at.here = lambda path: runs(path) if path else said(path)
+
+    def test_a_workflow_that_github_never_started_is_started(self):
+        begun = []
+        for hours, right in ((1, []), (3, ["sync.yml"]), (9, ["sync.yml", "drift.yml"])):
+            begun.clear()
+            self.last = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - hours * 3600))
+            self.assertEqual(0, self.go(write=lambda name, _: begun.append(name))[0])
+            self.assertEqual(right, begun)
+        self.at.here = lambda path: {"workflow_runs": []} if path else json.loads((ROOT / "family.json").read_text())["about"]
+        self.go(write=lambda name, _: begun.append(name))
+        self.assertEqual(["sync.yml", "drift.yml"] * 2, begun)
+
+    def test_description_and_topics_are_written_and_read_again(self):
+        self.box = {"description": "old", "homepage": "", "topics": []}
+        self.at.here = self.github
+        self.assertEqual((0, ""), self.go())
+        self.assertEqual(json.loads((ROOT / "family.json").read_text())["about"], self.box)
+        self.assertEqual((0, ""), self.go(write=self.fail))
+        self.box = {**self.box, "description": "old"}
+        self.assertEqual(1, self.go(write=lambda *_: None)[0])          # said to be written, and is not
+
+        def refused(*_):
+            raise Unreached("403")
+        self.assertIn("not written: description and topics: 403", self.go(write=refused)[1])
+
+    def test_a_shortcut_that_is_wrong_is_written_again(self):
+        asked, right = [], [False]
+
+        def shortcuts(*words):
+            asked.append(words)
+            if not words:
+                right[0] = True
+            return 0 if right[0] else 1
+        self.assertEqual(0, self.go(shortcuts)[0])
+        self.assertEqual([("--check",), (), ("--check",)], asked)
+        self.assertEqual(1, self.go(lambda *_: 1)[0])
+        self.assertEqual(1, self.go(lambda *words: 2 if words else 0)[0])       # written, and still wrong
+
+
+class Website(Small):
+    def setUp(self):
+        super().setUp()
+        self.write("moved.json", {"OldSave": "Save", "Gone": None})
+        self.out = self.root / "out/site"
+        self.make()
+
+    def make(self):
+        shutil.rmtree(self.out, True)
+        website.write(self.build(), self.out)
+
+    def edit(self, path, old, new):
+        text = (self.out / path).read_text()
+        self.assertIn(old, text)
+        (self.out / path).write_text(text.replace(old, new, 1))
+
+    def test_every_symbol_has_its_place_and_nothing_else_has_one(self):
+        self.assertEqual([], drift.places(self.out, self.root))
+        svg = (self.root / "symbols/regular/Save.svg").read_text()
+        inner = re.sub(r"^<svg[^>]*>|</svg>\n$", "", svg)
+
+        def pack(change):
+            def work():
+                path = self.out / "download/iodine-symbols.zip"
+                with zipfile.ZipFile(path) as old:
+                    files = {n: old.read(n) for n in old.namelist()}
+                change(files)
+                with zipfile.ZipFile(path, "w") as new:
+                    for n, d in files.items():
+                        new.writestr(n, d)
+            return work
+
+        def table(change):
+            def work():
+                path = self.out / "data/symbols.json"
+                data = json.loads(path.read_text())
+                change(data["symbols"])
+                path.write_text(json.dumps(data))
+            return work
+        first = json.loads((self.root / "symbols/index.json").read_text())[0]["name"]
+        for symbol, words, plant in (
+            ("Save", "the pages", lambda: shutil.rmtree(self.out / "icons/Save")),
+            ("Save", "its page shows another drawing", lambda: self.edit("icons/Save/index.html", inner, "<path d='M0 0'/>")),
+            ("Save", "its page speaks of something else", lambda: self.edit("icons/Save/index.html", "<h1>Save</h1>", "<h1>Add</h1>")),
+            ("Save", "the list", lambda: self.edit("icons/index.html", "<li><a href=/icons/Save/>", "<li><a href=/icons/>")),
+            ("Save", "the sitemap", lambda: self.edit("sitemap.xml", "icons/Save/", "")),
+            ("Save", "the browser", table(lambda rows: rows.remove(next(r for r in rows if r[0] == "Save")))),
+            ("Save", "its cell shows another drawing", lambda: self.edit("data/regular-16.json", json.dumps(inner)[1:-1], "")),
+            (first, "its cell in the first page shows Wrong", lambda: self.edit("index.html", f'href="/icons/{first}/"', 'href="/icons/Wrong/"')),
+            ("Save", "svg/regular/Save.svg", lambda: (self.out / "svg/regular/Save.svg").write_text(svg + " ")),
+            ("Save", "svg/regular/Save.svg", lambda: (self.out / "svg/regular/Save.svg").unlink()),
+            ("Save", "in the ZIP", pack(lambda files: files.update({"regular/Save.svg": b"x"}))),
+            ("Stray", "stands in the pages and is no symbol", lambda: shutil.copytree(self.out / "icons/Save", self.out / "icons/Stray")),
+            ("Stray", "stands in the browser and is no symbol", table(lambda rows: rows.append(["Stray"]))),
+            ("regular/Stray.svg", "stands in svg/", lambda: (self.out / "svg/regular/Stray.svg").write_text(svg)),
+            ("regular/Stray.svg", "stands in the ZIP", pack(lambda files: files.update({"regular/Stray.svg": b"x"}))),
+            ("OldSave", "does not lead to Save", lambda: (self.out / "icons/OldSave/index.html").write_text("x")),
+            ("Gone", "does not say that it is gone", lambda: shutil.rmtree(self.out / "icons/Gone")),
+        ):
+            with self.subTest(symbol=symbol, words=words):
+                plant()
+                found = drift.places(self.out, self.root)
+                self.assertTrue(any(name == symbol and words in what for name, what in found), found[:5])
+                self.make()
+                self.assertEqual([], drift.places(self.out, self.root))
+
+    def test_a_wrong_export_is_found_in_each_form_by_the_name_of_its_symbol(self):
+        every = lambda: [json.loads(line) for line in subprocess.run(["node", ROOT / "tools/browser/every.mjs", self.out, self.root / "symbols", "--text"], capture_output=True, text=True, timeout=60).stdout.splitlines()]
+        self.assertEqual([], every())
+        code = (self.out / "export.js").read_text()
+        end = "\n/* Pictures: the browser draws"
+        self.assertIn(end, code)
+        (self.out / "export.js").write_text(code.replace(end, "\nfor (const kind of Object.values(KINDS)) if (kind.text) { const text = kind.text; kind.text = (d, look) => d.name === 'Save' && d.style === 'regular' ? 'x' : text(d, look); }" + end))
+        found = every()
+        self.assertEqual({"Save"}, {f["symbol"] for f in found})
+        self.assertEqual({"svg", "html", "data", "react", "vue", "svelte", "c", "character", "css", "xaml", "win32"}, {f["form"] for f in found})
+
+    def test_the_live_copy_is_told_by_the_name_of_the_symbol_and_silence_apart(self):
+        copy = self.root / "live"
+        shutil.copytree(self.out, copy)
+
+        class Quiet(SimpleHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def send_error(self, code, *_):
+                body = (copy / "404.html").read_bytes()
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(copy)))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        at = drift.At(self.root, self.out)
+        at.home = f"http://127.0.0.1:{server.server_port}/"
+        with mock.patch.object(live, "PACE", 5000):
+            self.assertEqual([], drift.website(at))
+            (copy / "icons/Save/index.html").write_text("old")
+            (copy / "svg/regular/Save.svg").unlink()
+            self.assertEqual({("changed", f"{live.HOME}icons/Save/index.html: changed", "publish"), ("changed", f"{live.HOME}svg/regular/Save.svg: missing", "publish")}, {tuple(f) for f in drift.website(at)})
+            at.home = "http://127.0.0.1:9/"
+            self.assertEqual(["unreachable"], [f.state for f in drift.website(at)])
+
+
+if __name__ == "__main__":
+    unittest.main()

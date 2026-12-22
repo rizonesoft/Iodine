@@ -16,9 +16,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import font
 import website
-from sync import Refused, digest, file_of
+from sync import Refused, blob, digest, file_of
 
-FONTS = {"release": "v9.9", "codes": {"E74E": ["Save"], "E700": ["GlobalNavButton", "GlobalNavigationButton"]}}
+FONTS = {"release": "v9.9", "codes": {"E74E": ["Save"], "E700": ["GlobalNavButton", "GlobalNavigationButton"]}, "from": {"E74E": "Save"},
+         "drawings": {"Save": blob((ROOT / "symbols/regular/Save.20.svg").read_bytes())}}
 NEEDED = ("GlobalNavButton", "Brightness", "QuietHours", "Search", "ChevronLeft", "ChevronRight", "Cancel", "Save", "SaveAs", "ActionCenter")
 
 
@@ -99,9 +100,13 @@ class Pages(Small):
     def test_the_font_says_which_symbols_it_has(self):
         files = self.build()
         table = {s[0]: s for s in json.loads(files["data/symbols.json"])["symbols"]}
-        self.assertEqual(("E74E", 0), (table["Save"][7], table["SaveAs"][7]))
-        self.assertIn("In 9.9", files["icons/Save/index.html"].decode())
-        self.assertIn("Not in the font", files["icons/SaveAs/index.html"].decode())
+        self.assertEqual([3, 1, 0], [table[n][7] for n in ("Save", "GlobalNavButton", "SaveAs")])
+        for name, words in (("Save", "This drawing, in 9.9"), ("GlobalNavButton", "Another drawing, in 9.9"), ("SaveAs", "Not in the font")):
+            self.assertIn(f"<dd>{words}</dd>", files[f"icons/{name}/index.html"].decode())
+        older = website.Site(self.root, {**FONTS, "drawings": {"Save": "0" * 40}}).build()
+        self.assertIn("<dd>An older drawing, in 9.9</dd>", older["icons/Save/index.html"].decode())
+        self.assertIn('data-shows="older"', older["icons/Save/index.html"].decode())
+        self.assertEqual(2, next(s for s in json.loads(older["data/symbols.json"])["symbols"] if s[0] == "Save")[7])
         self.assertIn("GlobalNavigationButton", table["GlobalNavButton"][8])
 
     def test_the_files_of_the_sdk_are_published_and_linked(self):
@@ -256,8 +261,27 @@ class Font(unittest.TestCase):
         return data.getvalue()
 
     def test_a_good_release(self):
-        data = self.archive({"E74E": {"segoe": "Save", "mdl2": "Save"}, "E700": {"segoe": "A", "mdl2": "B"}})
-        self.assertEqual({"release": "v1", "codes": {"E700": ["A", "B"], "E74E": ["Save"]}}, font.read("v1", digest(data), data))
+        data = self.archive({"E74E": {"segoe": "Save", "mdl2": "Save", "how": "SDK", "source": "Save"}, "E700": {"segoe": "A", "mdl2": "B", "how": "whole", "source": "A20"}})
+        self.assertEqual({"release": "v1", "codes": {"E700": ["A", "B"], "E74E": ["Save"]}, "from": {"E74E": "Save"}}, font.read("v1", digest(data), data))
+
+    def test_what_the_font_shows_for_a_symbol(self):
+        fonts = {"codes": dict.fromkeys(("E001", "E002", "E003", "E004"), []), "from": {"E001": "Save", "E002": "Copy"}, "drawings": {"Save": "new", "Copy": "c"}}
+        for codes, own, right in ((["E001"], "new", ("E001", "same")), (["E001"], "old", ("E001", "older")), (["E002"], "new", ("E002", "other")), (["E003"], "new", ("E003", "other")),
+                                  (["E009"], "new", (None, "")), ([], "new", (None, "")), (["E009", "E003", "E002", "E001"], "new", ("E001", "same")), (["E003", "E001"], "old", ("E001", "older"))):
+            with self.subTest(codes=codes, own=own):
+                self.assertEqual(right, font.state("Save", codes, fonts, own))
+
+    def test_the_list_of_drawings_is_whole_or_refused(self):
+        one = {"path": "Save.20.svg", "sha": "a" * 40}
+        self.assertEqual({"Save": "a" * 40}, font.drawings("v1", lambda path: {"truncated": False, "tree": [one, {"path": "x.txt", "sha": "b" * 40}]}))
+        for answer in ({"truncated": True, "tree": [one]}, {"truncated": False, "tree": []}, {}, [], {"truncated": False, "tree": [{"path": "Save.20.svg"}]}):
+            with self.subTest(answer), self.assertRaisesRegex(Refused, "not listed whole"):
+                font.drawings("v1", lambda path: answer)
+
+    def test_a_drawing_the_release_does_not_have_is_refused(self):
+        data = self.archive({"E74E": {"how": "SDK", "source": "Save"}})
+        with mock.patch.multiple(font, latest=lambda: ("v1", digest(data)), download=lambda _: data, drawings=lambda _: {"Copy": "c"}), self.assertRaisesRegex(Refused, "does not have: Save"):
+            font.coverage()
 
     def test_a_damaged_release_is_refused_by_name(self):
         good = self.archive({"E74E": {}})

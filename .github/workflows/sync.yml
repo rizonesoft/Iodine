@@ -47,11 +47,14 @@ jobs:
     with:
       commit: ${{ needs.sync.outputs.commit }}
 
+  # What is published is what was tested.
   site:
-    needs: sync
+    needs: [sync, tests]
     if: needs.sync.outputs.pushed
     permissions:
       contents: read
       pages: write
       id-token: write
     uses: ./.github/workflows/pages.yml
+    with:
+      commit: ${{ needs.sync.outputs.commit }}

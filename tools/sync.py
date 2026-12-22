@@ -58,8 +58,17 @@ class Refused(Exception):
     pass
 
 
+class Unreached(Refused):
+    """Another place did not answer: nothing is known about what it holds."""
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def blob(data):
+    """The digest git and GitHub's API have for a file."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
 def canonical(value):
@@ -79,12 +88,13 @@ def parse(data, name):
 
 
 def run(*command, cwd=None, data=None, timeout=900):
+    failed = Unreached if command[0] == "gh" or command[:2] == ("git", "fetch") else Refused
     try:
         done = subprocess.run(command, cwd=cwd, input=data, capture_output=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as error:
-        raise Refused(f"{command[0]} {command[1]}: {error}") from None
+        raise failed(f"{command[0]} {command[1]}: {error}") from None
     if done.returncode:
-        raise Refused(f"{' '.join(command[:2])}: {done.stderr.decode(errors='replace').strip()[-600:]}")
+        raise failed(f"{' '.join(command[:2])}: {done.stderr.decode(errors='replace').strip()[-600:]}")
     return done.stdout
 
 
@@ -475,8 +485,18 @@ def sync(root, url=f"https://github.com/{SDK}.git", ask=github, say=print):
 
 # To GitHub
 
-def push(root, url=f"https://github.com/{SDK}.git", ask=github, say=print, tries=5):
-    """Sync the newest main of origin in a worktree of its own, and push. Returns the commit pushed, or None."""
+def renewed(tree, url=f"https://github.com/{SDK}.git", ask=github, say=print):
+    """The symbols of a worktree, and the counts in its README. Returns the subject and the paths of the commit."""
+    from readme import put, written
+    subject, readme = sync(tree, url, ask, say), tree / "README.md"
+    if subject and readme.exists() and (text := written(tree).encode()) != readme.read_bytes():
+        put({readme: text})
+    return subject, ["symbols", *(["README.md"] if readme.exists() else [])]
+
+
+def push(root, url=f"https://github.com/{SDK}.git", ask=github, say=print, tries=5, make=None):
+    """Make the newest main of origin right in a worktree of its own, and push. Returns the commit pushed, or None."""
+    make = make or (lambda tree: renewed(tree, url, ask, say))
     tree = root / "build/sync-tree"
 
     def git(*command, at=root):
@@ -497,12 +517,8 @@ def push(root, url=f"https://github.com/{SDK}.git", ask=github, say=print, tries
             base = git("rev-parse", "refs/remotes/origin/main")
             git("worktree", "add", "--quiet", "--detach", str(tree), base)
             (tree / "build").mkdir(exist_ok=True)
-            subject = sync(tree, url, ask, say)
-            git("add", "--all", "--force", "symbols", at=tree)
-            if git("diff", "--cached", "--name-only", at=tree) and (tree / "README.md").exists():
-                from readme import put, written     # its counts change with the symbols
-                put({tree / "README.md": written(tree).encode()})
-                git("add", "README.md", at=tree)
+            subject, paths = make(tree)
+            git("add", "--all", "--force", "--", *paths, at=tree)
             if not git("diff", "--cached", "--name-only", at=tree):
                 return None
             git(*who, "commit", "--quiet", "-m", subject, at=tree)
