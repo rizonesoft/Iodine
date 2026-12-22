@@ -129,23 +129,27 @@ const checks = {
     }
   },
 
-  /* From the key to the grid that answers it. Other work on the machine only ever adds to that, so the best of some tries counts. */
+  /* From the key to the grid that answers it: five times each, and the middle one counts.
+     A key that does nothing is timed beside each: what that takes over a frame is the machine's waiting, not the site's. */
   async answersQuickly(browser) {
-    const page = await open(browser);
+    const page = await open(browser), work = await worker(page), middle = all => all.toSorted((a, b) => a - b)[all.length >> 1];
     await page.evaluate(() => {
       let from;
-      addEventListener('keydown', e => { from = e.timeStamp; window.took = null; }, true);
-      new MutationObserver(() => { if (from) { const start = from; from = 0; requestAnimationFrame(() => { window.took = performance.now() - start; }); } }).observe(document.querySelector('#count'), {childList: true, characterData: true, subtree: true});
+      const done = () => { if (from) { const start = from; from = 0; requestAnimationFrame(() => { window.took = performance.now() - start; }); } };
+      addEventListener('keydown', e => { from = e.timeStamp; window.took = null; if (e.key === 'Shift') done(); }, true);
+      new MutationObserver(done).observe(document.querySelector('#count'), {childList: true, characterData: true, subtree: true});
     });
+    const time = async key => { await key(); await page.waitForFunction(() => window.took); return page.evaluate(() => window.took); };
     for (const [text] of searches) {
-      const times = [];
-      for (let n = 0; n < 15 && !(times.at(-1) <= 50); n++) {
+      const times = [], idle = [], works = [];
+      for (let n = 0; n < 5; n++) {
         await page.fill('#q', text.slice(0, -1)); await settled(page); await page.locator('#q').press('End');
-        await page.keyboard.type(text.at(-1));
-        await page.waitForFunction(() => window.took);
-        times.push(await page.evaluate(() => window.took));
+        idle.push(await time(() => page.keyboard.press('Shift')));
+        works.push(await work(async () => times.push(await time(() => page.keyboard.type(text.at(-1))))));
       }
-      assert.ok(Math.min(...times) <= 50, `${text}: ${times.map(Math.round)} ms`);
+      const waits = Math.max(0, middle(idle) - 1000 / 60), say = all => all.map(Math.round);
+      assert.ok(Math.max(...works) <= 50, `${text}: ${say(works)} ms of work`);
+      assert.ok(middle(times) - waits <= 50, `${text}: ${say(times)} ms, of which the machine waits ${Math.round(waits)}`);
     }
   },
 
@@ -547,6 +551,23 @@ const checks = {
     }
   },
 
+  /* The small drawings beside the large one: each is there, whatever style is chosen, also where masks cut it. */
+  async tilesAreDrawn(browser) {
+    for (const path of ['/?symbol=Save', '/icons/Save/']) {
+      const page = await open(browser, path, {ready: false});
+      await page.waitForSelector('.px.drawn');
+      for (const style of ['Regular', 'Filled', 'Accent']) {
+        await page.click(`.styles label:has-text("${style}")`);
+        for (const tile of await page.locator('.styles label svg').all()) {
+          const seen = await tile.screenshot();
+          await tile.evaluate(s => { s.style.opacity = 0; });
+          assert.notDeepEqual(seen, await tile.screenshot(), `${path}, ${style} chosen: a drawing is missing`);
+          await tile.evaluate(s => { s.style.opacity = ''; });
+        }
+      }
+    }
+  },
+
   async layouts(browser) {
     for (const [view, how] of [[DESKTOP, 'beside'], [TABLET, 'beside'], [PHONE, 'sheet']]) {
       const page = await open(browser, '/', {view});
@@ -618,8 +639,8 @@ for (const colorScheme of ['light', 'dark']) for (const view of [DESKTOP, PHONE]
     await page.context().close();
   }
 };
-/* The long list takes axe the longest and has one look: once wide and light, once narrow and dark. */
-for (const [colorScheme, view] of [['light', DESKTOP], ['dark', PHONE]]) checks[`axe list ${colorScheme}`] = async browser =>
+/* The long list takes axe the longest, so it has checks of its own. */
+for (const colorScheme of ['light', 'dark']) for (const view of [DESKTOP, PHONE]) checks[`axe list ${colorScheme} ${view.width}`] = async browser =>
   assert.deepEqual(await faults(await open(browser, '/icons/', {view, colorScheme, ready: false})), []);
 checks.firstPicture.alone = checks.answersQuickly.alone = true;  /* it measures time as it passes */
 for (const name of ['search', 'pixels', 'filters', 'colours', 'direction', 'keys', 'touch', 'history', 'theme', 'layouts', 'chosenInSight', 'settingsInLine', 'overtaken', 'halfTheDrawings', 'oneStop', 'flippedAlone', 'everyAddress']) checks[name].every = true;

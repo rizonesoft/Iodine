@@ -45,8 +45,10 @@ export async function pixels(picture, n) {
 function enliven(article, first) {
   const styles = $$('.styles label', article);
   const wear = label => $$('.px svg', article).forEach((old, i) => {
-    /* The masks keep their names: the same drawing answers to them in both places. */
-    old.replaceWith($$('svg', label)[i].cloneNode(true));
+    /* Its masks get names of their own: a mask in a drawing that is hidden, as this one is under its pixels, shows nothing elsewhere. */
+    const large = $$('svg', label)[i].cloneNode(true);
+    large.innerHTML = large.innerHTML.replace(/(\bid="|url\((?:&quot;)?#)/g, '$1large-');
+    old.replaceWith(large);
   });
   styles.forEach(label => {
     label.control.disabled = false;
