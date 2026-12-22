@@ -40,12 +40,14 @@ const query = page => new URL(page.url()).searchParams;
 const pick = (page, name, value) => page.locator(`input[name=${name}][value="${value}"]`).locator('xpath=..').click();
 const settled = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 
-/* What a page works, in milliseconds of its own processor time: other work on the machine does not count. */
+/* What a page works, in milliseconds of its own processor time: other work on the machine does not count.
+   `waited` is what the same tasks stood still, ready to run, because other programs had the processor. */
 async function worker(page) {
-  const line = await page.context().newCDPSession(page);
-  await line.send('Performance.enable', {timeDomain: 'threadTicks'});
-  const all = async () => (await line.send('Performance.getMetrics')).metrics.find(m => m.name === 'TaskDuration').value * 1000;
-  return async act => { const from = await all(); await act(); return await all() - from; };
+  const lines = [];
+  for (const timeDomain of ['threadTicks', 'timeTicks']) { lines.push(await page.context().newCDPSession(page)); await lines.at(-1).send('Performance.enable', {timeDomain}); }
+  const all = () => Promise.all(lines.map(async line => (await line.send('Performance.getMetrics')).metrics.find(m => m.name === 'TaskDuration').value * 1000));
+  const work = async act => { const from = await all(); await act(); const to = await all(); work.waited = Math.max(0, to[1] - from[1] - (to[0] - from[0])); return to[0] - from[0]; };
+  return work;
 }
 
 async function faults(page) {
@@ -129,27 +131,24 @@ const checks = {
     }
   },
 
-  /* From the key to the grid that answers it: five times each, and the middle one counts.
-     A key that does nothing is timed beside each: what that takes over a frame is the machine's waiting, not the site's. */
+  /* From the key to the grid that answers it: five times each, and the middle one counts. */
   async answersQuickly(browser) {
-    const page = await open(browser), work = await worker(page), middle = all => all.toSorted((a, b) => a - b)[all.length >> 1];
+    const page = await open(browser), work = await worker(page), middle = all => all.toSorted((a, b) => a - b)[all.length >> 1], say = all => all.map(Math.round);
     await page.evaluate(() => {
       let from;
-      const done = () => { if (from) { const start = from; from = 0; requestAnimationFrame(() => { window.took = performance.now() - start; }); } };
-      addEventListener('keydown', e => { from = e.timeStamp; window.took = null; if (e.key === 'Shift') done(); }, true);
-      new MutationObserver(done).observe(document.querySelector('#count'), {childList: true, characterData: true, subtree: true});
+      addEventListener('keydown', e => { from = e.timeStamp; window.took = null; }, true);
+      new MutationObserver(() => { if (from) { const start = from; from = 0; requestAnimationFrame(() => { window.took = performance.now() - start; }); } })
+        .observe(document.querySelector('#count'), {childList: true, characterData: true, subtree: true});
     });
-    const time = async key => { await key(); await page.waitForFunction(() => window.took); return page.evaluate(() => window.took); };
     for (const [text] of searches) {
-      const times = [], idle = [], works = [];
+      const times = [], waits = [], works = [];
       for (let n = 0; n < 5; n++) {
         await page.fill('#q', text.slice(0, -1)); await settled(page); await page.locator('#q').press('End');
-        idle.push(await time(() => page.keyboard.press('Shift')));
-        works.push(await work(async () => times.push(await time(() => page.keyboard.type(text.at(-1))))));
+        works.push(await work(async () => { await page.keyboard.type(text.at(-1)); await page.waitForFunction(() => window.took); }));
+        times.push(await page.evaluate(() => window.took)); waits.push(work.waited);
       }
-      const waits = Math.max(0, middle(idle) - 1000 / 60), say = all => all.map(Math.round);
       assert.ok(Math.max(...works) <= 50, `${text}: ${say(works)} ms of work`);
-      assert.ok(middle(times) - waits <= 50, `${text}: ${say(times)} ms, of which the machine waits ${Math.round(waits)}`);
+      assert.ok(middle(times.map((t, i) => t - waits[i])) <= 50, `${text}: ${say(times)} ms, of which it waited ${say(waits)} for the processor`);
     }
   },
 
