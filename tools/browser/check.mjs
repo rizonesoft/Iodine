@@ -24,6 +24,9 @@ async function open(browser, path = '/', {view = DESKTOP, ready = true, before, 
   const context = await browser.newContext({viewport: view, ...more}), page = await context.newPage();
   page.faults = [];
   page.on('pageerror', e => page.faults.push(e.message));
+  /* Chromium keeps some errors to the page's own event, such as a size that changes while it is being told. */
+  await page.exposeFunction('fault', text => page.faults.push(text));
+  await page.addInitScript(() => addEventListener('error', e => { if (e.message) window.fault(e.message); }));
   page.setDefaultTimeout(15000);
   await before?.(page);
   await page.goto(site.address + path);
@@ -47,6 +50,10 @@ async function worker(page) {
 
 async function faults(page) {
   await page.evaluate(axe.source);
+  /* The shapes inside a drawing are no content, as long as each drawing is hidden: that is seen first, and then axe is spared thousands of them. */
+  const open = await page.$$eval('svg:not([aria-hidden=true])', all => all.length);
+  if (open) return [`${open} drawings are not hidden`];
+  await page.$$eval('svg', all => all.forEach(s => s.replaceChildren()));
   return page.evaluate(async () => (await window.axe.run(document, {resultTypes: ['violations']})).violations.map(v => `${v.id}: ${v.nodes.slice(0, 3).map(n => n.target).join(' | ')}`));
 }
 

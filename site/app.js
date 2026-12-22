@@ -177,7 +177,8 @@ function browse() {
     if (held && shown.length) focus(active);
   };
   addEventListener('scroll', () => { frame ||= requestAnimationFrame(paint); }, {passive: true});
-  new ResizeObserver(() => { if (index && !grid.hidden && grid.clientWidth !== width) afresh(); }).observe(grid);
+  /* In the next frame: drawn at once, the grid would change its own height while its size is being told. */
+  new ResizeObserver(() => requestAnimationFrame(() => { if (index && !grid.hidden && grid.clientWidth !== width) afresh(); })).observe(grid);
 
   const reveal = n => {
     active = Math.max(0, Math.min(shown.length - 1, n));
