@@ -186,6 +186,27 @@ class Live(unittest.TestCase):
         home = served(self, lambda ask, _: ask.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nabc"))
         self.assertEqual({"a.txt": "cut off"}, live.differing(only, home))
 
+    def test_a_website_that_wants_a_rest_gets_one_and_is_asked_only_for_the_rest(self):
+        folder = self.built / "many"
+        folder.mkdir()
+        for n in range(30):
+            (folder / f"{n}.txt").write_text("abc")
+        asked, shut = [], []
+
+        def answer(ask, path):
+            asked.append(path)
+            ask.sendall(b"HTTP/1.1 429 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" if len(asked) > 10 and not shut else b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc")
+        home = served(self, answer)
+        with mock.patch.object(live, "PACE", 100):
+            left = live.differing(folder, home)
+            self.assertEqual({live.TOO_MANY}, set(left.values()))
+            self.assertLess(len(asked), 25)              # it stopped asking
+            self.assertEqual(20, len(left))
+            shut.append(1)
+            asked.clear()
+            self.assertEqual({}, live.differing(folder, home, set(left)))
+        self.assertEqual(20, len(asked))
+
     def test_no_answer_is_told(self):
         said = live.differing(self.built, "http://127.0.0.1:9/")
         self.assertEqual(6, len(said))

@@ -19,6 +19,8 @@ from readme import HERE, HOME, ROOT, family
 from sync import Refused, run
 
 MOST, LONGEST = 5_000_000, 20
+PACE, REST = 40, 60      # files a second, and how long to wait when GitHub says it was too many
+TOO_MANY = "not read: too many requests"
 lines, opened = threading.local(), []
 
 
@@ -44,20 +46,28 @@ def fetch(host, path, most, secure=True):
                 raise
 
 
-def differing(folder, home=HOME):
-    """{file: what is wrong} for all files of the build."""
+def differing(folder, home=HOME, only=None):
+    """{file: what is wrong} for the files of the build, or for those in `only`."""
     host, secure = urlsplit(home).netloc, home.startswith("https:")
+    turn, full = threading.Lock(), threading.Event()
 
     def look(path):
         name, want = path.relative_to(folder).as_posix(), path.read_bytes()
         # An address nobody has is answered with 404.html.
         at, right = ("/no-such-page-here", 404) if name == "404.html" else ("/" + quote(name.removesuffix("index.html") if name.endswith("/index.html") or name == "index.html" else name), 200)
+        with turn:                  # one after another through the gate, however many wait for an answer
+            if full.is_set():
+                return name, TOO_MANY
+            time.sleep(1 / PACE)
         try:
             status, _, body = fetch(host, at, len(want), secure)
         except http.client.IncompleteRead:
             return name, "cut off"
         except (OSError, http.client.HTTPException) as e:
             return name, f"no answer ({type(e).__name__})"
+        if status == 429:
+            full.set()              # nobody asks on: that would only keep the door shut
+            return name, TOO_MANY
         if status != right:
             return name, "missing" if status == 404 else f"status {status}"
         if body != want:
@@ -67,6 +77,8 @@ def differing(folder, home=HOME):
     files = sorted(p for p in folder.rglob("*") if p.is_file())
     if not files:
         raise Refused(f"{folder}: no built website")
+    if only is not None:
+        files = [p for p in files if p.relative_to(folder).as_posix() in only]
     try:
         with ThreadPoolExecutor(32) as pool:
             return {name: wrong for name, wrong in pool.map(look, files) if wrong}
@@ -148,9 +160,11 @@ def main(words):
             print(__doc__.strip(), file=sys.stderr)
             return 2
         folder, end = Path(words[0]), time.monotonic() + int(words[2] if len(words) == 3 else 0)
-        while (wrong := differing(folder)) and time.monotonic() < end:
+        wrong = differing(folder)
+        while wrong and time.monotonic() < end:
             print(f"{len(wrong)} files are not there yet", flush=True)
-            time.sleep(15)
+            time.sleep(REST if TOO_MANY in wrong.values() else 15)
+            wrong = differing(folder, only=set(wrong))      # what was right is not asked for again
         status, headers, _ = fetch(urlsplit(HOME).netloc, "/", 0, secure=False)
         if status != 301 or headers["Location"] != HOME:
             wrong["http"] = f"does not lead to {HOME}"

@@ -72,6 +72,11 @@ async function faults(page) {
     finally { all.forEach(([s, inside]) => s.replaceChildren(...inside)); }
   });
 }
+/* The only way to wait for what a copy, a file or a refusal says: once the words stand there, nothing about that very state may keep anybody out. */
+const telling = (page, where) => async text => {
+  await page.waitForFunction(([s, text]) => document.querySelector(s).textContent.includes(text), [where, text]);
+  assert.deepEqual(await faults(page), [], text);
+};
 
 const checks = {
   /* Every symbol can be scrolled to, none twice, and only what is near the screen is there. */
@@ -588,22 +593,21 @@ const checks = {
   async barRecovers(browser) {
     for (const how of ['keys', 'touch']) {
       const page = await open(browser, '/', {before: clipboard, view: how === 'touch' ? PHONE : DESKTOP, hasTouch: how === 'touch'}), act = hands(page, how);
-      const told = text => page.waitForFunction(text => document.querySelector('#pick-told').textContent.includes(text), text);
-      const refused = async text => { await told(text); assert.deepEqual(await faults(page), [], text); };
-      const kept = async () => { assert.equal(await page.textContent('#picked'), '2 chosen'); assert.deepEqual(await faults(page), []); };
+      const told = telling(page, '#pick-told');
+      const kept = async () => { assert.equal(await page.textContent('#picked'), '2 chosen'); };
       await act('#choose'); await act('.cell[data-at="1"]'); await act('.cell[data-at="2"]');
       await page.route('**/data/regular-16*', r => r.abort());
-      await act('#pick-save'); await refused('could not be loaded'); await kept();
+      await act('#pick-save'); await told('could not be loaded'); await kept();
       await page.unroute('**/data/regular-16*');
       const [file] = await Promise.all([page.waitForEvent('download'), act('#pick-save')]);
       assert.equal(file.suggestedFilename(), 'iodine-symbols.zip'); await told('Handed to the browser: iodine-symbols.zip'); await kept();
       await page.evaluate(() => { window.address = URL.createObjectURL; URL.createObjectURL = () => { throw new Error('no'); }; });
-      await act('#pick-save'); await refused('did not take the file'); await kept();
+      await act('#pick-save'); await told('did not take the file'); await kept();
       await page.evaluate(() => { URL.createObjectURL = window.address; });
       await Promise.all([page.waitForEvent('download'), act('#pick-save')]);
       await page.selectOption('#pick-as', 'json');
       await page.evaluate(() => { window.refuse = true; });
-      await act('#pick-copy'); await refused('did not allow copying'); await kept();
+      await act('#pick-copy'); await told('did not allow copying'); await kept();
       await page.evaluate(() => { window.refuse = false; });
       await act('#pick-copy'); await told('Copied: JSON of 2 symbols'); await kept();
     }
@@ -614,9 +618,7 @@ const checks = {
     for (const [path, root, how] of [['/?symbol=Save', '#panel', 'keys'], ['/icons/Save/', 'main', 'touch'], ['/?symbol=Save', '#panel', 'touch'], ['/icons/Save/', 'main', 'keys']]) {
       const page = await open(browser, path, {ready: false, before: clipboard, view: how === 'touch' ? PHONE : DESKTOP, hasTouch: how === 'touch'}), at = s => `${root} .take ${s}`;
       const act = hands(page, how), press = name => act(at(`[name=${name}]`)), again = () => act(at('.see button'));
-      const told = text => page.waitForFunction(([s, text]) => document.querySelector(s).textContent.includes(text), [at('.told'), text]);
-      /* Whatever is refused is said, and nothing about it keeps anybody out. */
-      const refused = async text => { await told(text); assert.deepEqual(await faults(page), [], text); };
+      const told = telling(page, at('.told'));
       await page.waitForSelector(at('.see pre'));
       assert.equal(await page.getAttribute(at('.told'), 'role'), 'status');
       await press('copy'); await told('Copied: SVG of Save');
@@ -625,14 +627,13 @@ const checks = {
       await told(`Handed to the browser: ${file.suggestedFilename()}`);
       /* A browser that does not take the file: the words say it, and the same button tries again. */
       await page.evaluate(() => { window.address = URL.createObjectURL; URL.createObjectURL = () => { throw new Error('no'); }; });
-      await press('save'); await refused('did not take the file');
+      await press('save'); await told('did not take the file');
       await page.evaluate(() => { URL.createObjectURL = window.address; });
       await Promise.all([page.waitForEvent('download'), press('save')]); await told('Handed to the browser');
       /* Text the clipboard refuses stands there, selected; the next copy works again. */
       await page.evaluate(() => { window.refuse = true; });
-      await press('copy'); await refused('did not allow copying');
+      await press('copy'); await told('did not allow copying');
       assert.deepEqual(await page.evaluate(() => { const a = document.activeElement; return [a.className, a.value.slice(a.selectionStart, a.selectionEnd)]; }), ['refused', await page.textContent(at('pre'))]);
-      assert.deepEqual(await faults(page), []);
       await page.evaluate(() => { window.refuse = false; });
       await press('copy'); await told('Copied');
       assert.equal(await page.isVisible(at('.refused')), false);
@@ -641,17 +642,15 @@ const checks = {
       await press('copy'); await told('Copied: PNG of Save');
       assert.equal(await page.evaluate(() => window.board), 'image/png');
       await page.evaluate(() => { window.refuse = true; });
-      await press('copy'); await refused('did not take the picture');
+      await press('copy'); await told('did not take the picture');
       assert.equal(await page.evaluate(() => document.activeElement.name), 'save');
       await page.evaluate(() => { window.refuse = false; window.real = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = done => done(null); });
-      for (const name of ['save', 'copy']) { await press(name); await refused('could not be made'); }
-      assert.deepEqual(await faults(page), []);
+      for (const name of ['save', 'copy']) { await press(name); await told('could not be made'); }
       await page.evaluate(() => { HTMLCanvasElement.prototype.toBlob = window.real; });
       await again(); await told('Copied: PNG of Save'); await page.waitForSelector(at('.see img'));
       /* A file that does not load. */
       await page.route('**/svg/**', r => r.abort());
-      await page.selectOption(at('[name=as]'), 'raw'); await refused('could not be loaded');
-      assert.deepEqual(await faults(page), []);
+      await page.selectOption(at('[name=as]'), 'raw'); await told('could not be loaded');
       await page.unroute('**/svg/**');
       await again(); await page.waitForSelector(at('.see pre')).catch(async () => assert.fail(await page.textContent(at(''))));
       /* An icon goes to no clipboard, and what was asked for last is offered next. */
@@ -671,7 +670,7 @@ const checks = {
     await late.route('**/svg/**', async r => { await new Promise(done => { go = done; }); await r.continue(); });
     await late.click('#panel [name=copy]'); while (!go) await sleep(20);
     await late.selectOption('#panel [name=as]', 'react'); go();
-    await late.waitForFunction(() => /Copied/.test(document.querySelector('#panel .told').textContent));
+    await telling(late, '#panel .told')('Copied');
     assert.equal(await late.textContent('#panel .told'), 'Copied: SVG as drawn of Save');
     /* When such a file does not come, what is chosen by now stays, and the words name what is missing. */
     for (const act of ['copy', 'save']) {
@@ -679,7 +678,7 @@ const checks = {
       let stop; await late.route('**/svg/**', async r => { await new Promise(done => { stop = done; }); await r.abort(); });
       await late.click(`#panel [name=${act}]`); while (!stop) await sleep(20);
       await late.selectOption('#panel [name=as]', 'react'); await late.waitForFunction(() => /SaveIcon/.test(document.querySelector('#panel pre')?.textContent)); stop();
-      await late.waitForFunction(() => /Not made: SVG as drawn of Save/.test(document.querySelector('#panel .told').textContent));
+      await telling(late, '#panel .told')('Not made: SVG as drawn of Save');
       assert.match(await late.textContent('#panel .see pre'), /SaveIcon/);
       /* Still chosen, it is offered again, and that does what was asked for. */
       await late.unroute('**/svg/**'); await late.selectOption('#panel [name=as]', 'raw'); await late.waitForSelector('#panel .see pre');
@@ -688,14 +687,14 @@ const checks = {
       const saved = act === 'save' && late.waitForEvent('download');
       await late.click('#panel .see button');
       if (act === 'save') assert.equal((await saved).suggestedFilename(), 'Save.20.svg');
-      else await late.waitForFunction(() => document.querySelector('#panel .told').textContent === 'Copied: SVG as drawn of Save');
+      else await telling(late, '#panel .told')('Copied: SVG as drawn of Save');
       await late.waitForSelector('#panel .see pre');
     }
     /* A file that is no longer the drawing on the page is not given for it. */
     await late.unroute('**/svg/**');
     await late.route('**/svg/**', async r => { const reply = await r.fetch(); await r.fulfill({response: reply, body: (await reply.text()).replace('1.5', '2.5')}); });
     await late.selectOption('#panel [name=as]', 'raw');
-    await late.waitForFunction(() => /new drawing/.test(document.querySelector('#panel .told').textContent));
+    await telling(late, '#panel .told')('new drawing');
     assert.equal(await late.locator('#panel .see pre').count(), 0);
     /* A symbol without the style of the settings is shown and given in Regular. */
     const plain = symbols.find(s => s.styles.length === 1).name;
@@ -758,11 +757,11 @@ const checks = {
     assert.match(await page.textContent('#pick-says'), new RegExp(`^${plain.toLocaleString('en')} without a Filled drawing come in Regular`));
     await page.click('#pick-none'); await pick(page, 'style', 'regular'); await page.fill('#q', 'calendar'); await settled(page); await page.click('#pick-all');
     /* Drawings that do not load, and a clipboard that refuses. */
-    const told = text => page.waitForFunction(text => document.querySelector('#pick-told').textContent.includes(text), text);
+    const told = telling(page, '#pick-told');
     const fresh = await open(browser, '/', {before: clipboard});
     await fresh.click('#choose'); await fresh.click('.cell[data-at="1"]');
     await fresh.route('**/data/regular-16*', r => r.abort()); await fresh.click('#pick-save');
-    await fresh.waitForFunction(() => /could not be loaded/.test(document.querySelector('#pick-told').textContent));
+    await telling(fresh, '#pick-told')('could not be loaded');
     assert.equal(await fresh.textContent('#picked'), '1 chosen');
     await fresh.unroute('**/data/regular-16*');
     const [zip] = await Promise.all([fresh.waitForEvent('download'), fresh.click('#pick-save')]);
