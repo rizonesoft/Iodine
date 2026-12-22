@@ -66,6 +66,10 @@ After each push, start the current row's owed review and use the CI time to clai
 
 Follow `.codex/skills/process-todo-section/SKILL.md` step by step: plan, build, gates, then the review chain in `.codex/skills/review-todo-section/SKILL.md`. Every review goes through `python3 scripts/review-dispatch.py ... --writer codex` (Astra, read-only); never call a reviewer any other way. Beside the plan review, get one advisory look at your plan: start `bash scripts/plan-advice.sh <todo-path> <section>` in the background and keep building (Gemini 4 Neon gives it; nothing waits for it, as `AGENTS.md` says). Fix every blocking finding with a test; never weaken a test or a gate. A gate that refuses you is evidence: read it and fix the cause; if the cause is in the gate's machinery, report it (`helio find impossible/iodine '<subject>' < <file>`) with the exact refusal and the command that reproduces it, then park the row. Stop only if the same refusal would stop every row.
 
+## Heavy work
+
+- Start every full test suite, build of the website, browser run over all checks and proof with `bosun run -- <command>`, with 2 workers at most, so that the repositories on this computer take turns (operator, 2026-12-23). Targeted tests run directly.
+
 ## Pushing
 
 - Push when the skill says: the completion candidate before its completion review starts, a reconciliation's repair before its reconciliation, and the stamp commit. In between, push as soon as the oldest commit that is only here is 4 hours old or there are 15, when what is committed passes its targeted tests and nothing in it is half done. A refused push is repaired before any new work.

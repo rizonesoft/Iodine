@@ -43,6 +43,7 @@ How to work without waiting to be told. When to ask the operator is listed under
 - Build the simplest design that meets the request in full, and add a check, gate or prerequisite only for a failure that has happened or one that would lose data, spend money or expose something.
 - An unattended run never asks the operator: it takes the industry-standard option, records the decision and what reversing it would cost in the run file and files an owner item; it halts only through the run's own pause mechanism, and pauses instead of proceeding only for data loss, a credential, shared infrastructure or a calculation that looks wrong.
 - Push promptly when it is safe (operator, 2026-12-23): committed, its targeted tests pass, nothing half done. Push at each stamp, and in between as soon as the oldest commit that is only on this machine is 4 hours old or there are 15 of them (the watcher's limits). A refused push is the next thing to repair, before new work.
+- Start every full test suite, build of the website, browser run over all checks and proof with `bosun run -- <command>`, with 2 workers at most, so that the repositories on this computer take turns (operator, 2026-12-23). Targeted tests run directly.
 
 ## Safety
 

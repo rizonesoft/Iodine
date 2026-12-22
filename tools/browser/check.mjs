@@ -589,20 +589,21 @@ const checks = {
     for (const how of ['keys', 'touch']) {
       const page = await open(browser, '/', {before: clipboard, view: how === 'touch' ? PHONE : DESKTOP, hasTouch: how === 'touch'}), act = hands(page, how);
       const told = text => page.waitForFunction(text => document.querySelector('#pick-told').textContent.includes(text), text);
+      const refused = async text => { await told(text); assert.deepEqual(await faults(page), [], text); };
       const kept = async () => { assert.equal(await page.textContent('#picked'), '2 chosen'); assert.deepEqual(await faults(page), []); };
       await act('#choose'); await act('.cell[data-at="1"]'); await act('.cell[data-at="2"]');
       await page.route('**/data/regular-16*', r => r.abort());
-      await act('#pick-save'); await told('could not be loaded'); await kept();
+      await act('#pick-save'); await refused('could not be loaded'); await kept();
       await page.unroute('**/data/regular-16*');
       const [file] = await Promise.all([page.waitForEvent('download'), act('#pick-save')]);
       assert.equal(file.suggestedFilename(), 'iodine-symbols.zip'); await told('Handed to the browser: iodine-symbols.zip'); await kept();
       await page.evaluate(() => { window.address = URL.createObjectURL; URL.createObjectURL = () => { throw new Error('no'); }; });
-      await act('#pick-save'); await told('did not take the file'); await kept();
+      await act('#pick-save'); await refused('did not take the file'); await kept();
       await page.evaluate(() => { URL.createObjectURL = window.address; });
       await Promise.all([page.waitForEvent('download'), act('#pick-save')]);
       await page.selectOption('#pick-as', 'json');
       await page.evaluate(() => { window.refuse = true; });
-      await act('#pick-copy'); await told('did not allow copying'); await kept();
+      await act('#pick-copy'); await refused('did not allow copying'); await kept();
       await page.evaluate(() => { window.refuse = false; });
       await act('#pick-copy'); await told('Copied: JSON of 2 symbols'); await kept();
     }
@@ -614,6 +615,8 @@ const checks = {
       const page = await open(browser, path, {ready: false, before: clipboard, view: how === 'touch' ? PHONE : DESKTOP, hasTouch: how === 'touch'}), at = s => `${root} .take ${s}`;
       const act = hands(page, how), press = name => act(at(`[name=${name}]`)), again = () => act(at('.see button'));
       const told = text => page.waitForFunction(([s, text]) => document.querySelector(s).textContent.includes(text), [at('.told'), text]);
+      /* Whatever is refused is said, and nothing about it keeps anybody out. */
+      const refused = async text => { await told(text); assert.deepEqual(await faults(page), [], text); };
       await page.waitForSelector(at('.see pre'));
       assert.equal(await page.getAttribute(at('.told'), 'role'), 'status');
       await press('copy'); await told('Copied: SVG of Save');
@@ -622,13 +625,12 @@ const checks = {
       await told(`Handed to the browser: ${file.suggestedFilename()}`);
       /* A browser that does not take the file: the words say it, and the same button tries again. */
       await page.evaluate(() => { window.address = URL.createObjectURL; URL.createObjectURL = () => { throw new Error('no'); }; });
-      await press('save'); await told('did not take the file');
-      assert.deepEqual(await faults(page), []);
+      await press('save'); await refused('did not take the file');
       await page.evaluate(() => { URL.createObjectURL = window.address; });
       await Promise.all([page.waitForEvent('download'), press('save')]); await told('Handed to the browser');
       /* Text the clipboard refuses stands there, selected; the next copy works again. */
       await page.evaluate(() => { window.refuse = true; });
-      await press('copy'); await told('did not allow copying');
+      await press('copy'); await refused('did not allow copying');
       assert.deepEqual(await page.evaluate(() => { const a = document.activeElement; return [a.className, a.value.slice(a.selectionStart, a.selectionEnd)]; }), ['refused', await page.textContent(at('pre'))]);
       assert.deepEqual(await faults(page), []);
       await page.evaluate(() => { window.refuse = false; });
@@ -639,16 +641,16 @@ const checks = {
       await press('copy'); await told('Copied: PNG of Save');
       assert.equal(await page.evaluate(() => window.board), 'image/png');
       await page.evaluate(() => { window.refuse = true; });
-      await press('copy'); await told('did not take the picture');
+      await press('copy'); await refused('did not take the picture');
       assert.equal(await page.evaluate(() => document.activeElement.name), 'save');
       await page.evaluate(() => { window.refuse = false; window.real = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = done => done(null); });
-      for (const name of ['save', 'copy']) { await press(name); await told('could not be made'); }
+      for (const name of ['save', 'copy']) { await press(name); await refused('could not be made'); }
       assert.deepEqual(await faults(page), []);
       await page.evaluate(() => { HTMLCanvasElement.prototype.toBlob = window.real; });
       await again(); await told('Copied: PNG of Save'); await page.waitForSelector(at('.see img'));
       /* A file that does not load. */
       await page.route('**/svg/**', r => r.abort());
-      await page.selectOption(at('[name=as]'), 'raw'); await told('could not be loaded');
+      await page.selectOption(at('[name=as]'), 'raw'); await refused('could not be loaded');
       assert.deepEqual(await faults(page), []);
       await page.unroute('**/svg/**');
       await again(); await page.waitForSelector(at('.see pre')).catch(async () => assert.fail(await page.textContent(at(''))));
@@ -916,7 +918,8 @@ async function one([n, name, check]) {
   await Promise.all(made.map(c => c.close().catch(() => 0)));
 }
 const together = work.filter(w => !w[2].alone);
-await Promise.all([0, 1, 2, 3].map(async () => { while (together.length) await one(together.shift()); }));
+/* Two at a time on a computer that others work on too. */
+await Promise.all(Array.from({length: process.env.CI ? 4 : 2}, async () => { while (together.length) await one(together.shift()); }));
 for (const w of work.filter(w => w[2].alone)) await one(w);
 await Promise.all(Object.values(launched).map(b => b.close()));
 site.close();

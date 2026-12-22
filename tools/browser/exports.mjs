@@ -91,7 +91,9 @@ async function one(c) {
   return {c, texts, offered};
 }
 const all = [];
-all.push(...await Promise.all(CASES.map(one)));
+/* Two browsers at a time on a computer that others work on too. */
+const waiting = CASES.map((c, n) => [n, c]);
+await Promise.all(Array.from({length: process.env.CI ? 5 : 2}, async () => { while (waiting.length) { const [n, c] = waiting.shift(); all[n] = await one(c); } }));
 
 /* SVG, HTML and data address as they are; components as a program has them. */
 const plugin = {name: 'components', setup(b) {
