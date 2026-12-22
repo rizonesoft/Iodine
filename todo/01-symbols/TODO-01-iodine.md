@@ -46,9 +46,11 @@ Impossible SDK draws on, undisturbed. This side fetches; the SDK needs no change
 **Phase:** 1
 **Needs:** none
 **Surface:** no
-**Threat model:** Linux (WSL and GitHub's runner), Python 3.13 or newer, git and `gh`. Two runs at once, on one machine or two, are expected, also with different batches, and so is a run killed at any point, a full disk, no network and a push whose answer is lost. What the SDK's repository holds is input from outside: names, JSON and SVG are checked before anything is replaced. People who may push to this repository are trusted, but slip: a hand edit, a deletion, a stray file, a link in place of a file or folder, or `symbols/` itself as a link is expected and repaired; no link is ever followed or its target touched. A person who may push and forges the record on purpose is outside the model.
+**Threat model:** Linux (WSL and GitHub's runner), Python 3.13 or newer, git and `gh`. Two runs at once, on one machine or two, are expected, and so is a run killed at any point, a full disk and no network. What the SDK's repository holds is input from outside: names, JSON and SVG are checked before anything is replaced. People who may push to this repository are trusted, but slip: a hand edit, a deletion, a stray file or a link inside `symbols/` is expected and repaired. A person who may push and forges the record on purpose is outside the model.
 
 **Corrected 2026-12-22:** the section asked for a website and for old addresses before §2 builds a website. The record of old names stays here; §2 makes the pages from it and publishes after a sync. The SDK's Icons run starts only when `icons/` or its check changes, so "Icons is green" is read from the newest Icons run over the same `icons/` tree. A workflow that runs this repository's own tests was missing and is added.
+
+Within that model the sync also holds with two runs that carry different batches, a push whose answer is lost, and a link in place of a file, a folder or `symbols/` itself; no link is ever followed or its target touched.
 
 **Corrected 2026-12-22, after the plan review:** the record carries a seal and is itself restored from history; only pushes to `main` count as green; the shape of the three JSON files and of a drawing is written out; full disk, links at every level, different batches at once, a lost answer and local work are tested; and `sync.yml` starts `tests.yml` on what it pushed, because GitHub starts nothing for a push of its own token.
 
