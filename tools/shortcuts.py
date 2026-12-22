@@ -2,13 +2,15 @@
 """The six desktop shortcuts of this project, on the operator's Windows machine, from WSL.
 
     python3 tools/shortcuts.py            write them again with the icon in identity/, then check
-    python3 tools/shortcuts.py --check    is each there, once, and does it show the present icon?
+    python3 tools/shortcuts.py --check    is each there, once, with the present icon, and does it start what it should?
 
 The kit's own scripts write them. They are never started from here.
 """
 import base64
 import json
 import os
+import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -24,11 +26,16 @@ RUNNER = f"{TITLE} Codex runner"
 # Each shortcut with the way its icon is made of the project's.
 LINKS = {f"{TITLE} (Claude)": ("overlay", "claude"), f"{TITLE} Claude campaign": ("badge", "claude"), f"{TITLE} Gemini campaign": ("badge", "agy"),
          f"{TITLE} - Watch run": ("badge", "watch"), f"{TITLE} - Stop run": ("badge", "stop"), RUNNER: ("frames", "codex")}
+# What each one starts: the program, and the words that say what it does.
+STARTS = {f"{TITLE} (Claude)": ("wt.exe", '-lic "claude '), f"{TITLE} Claude campaign": ("pwsh.exe", "unattended-run.py start --agent claude;"),
+          f"{TITLE} Gemini campaign": ("pwsh.exe", "unattended-run.py start --agent agy;"), f"{TITLE} - Watch run": ("pwsh.exe", "'python3 scripts/unattended-run.py attach "),
+          f"{TITLE} - Stop run": ("pwsh.exe", "unattended-run.py stop;"), RUNNER: ("wt.exe", "scripts/codex-runner.sh start")}
+BEFORE = ROOT / "build/shortcuts-before"     # the shortcuts as they were, while new ones are written
 READ = """$w = New-Object -ComObject WScript.Shell
 $d = [Environment]::GetFolderPath('Desktop')
 $all = foreach ($f in $d, (Join-Path $d 'Impossible Runners')) { if (Test-Path $f) { Get-ChildItem $f -Filter '*.lnk' | Where-Object { $_.Name.StartsWith($env:TITLE) } | ForEach-Object {
-  $i = ($w.CreateShortcut($_.FullName).IconLocation -split ',')[0]
-  @{ name = $_.BaseName; folder = $f; icon = $i; data = if ($i -and (Test-Path $i)) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($i)) } else { '' } } } } }
+  $l = $w.CreateShortcut($_.FullName); $i = ($l.IconLocation -split ',')[0]
+  @{ name = $_.BaseName; folder = $f; target = $l.TargetPath; words = $l.Arguments; icon = $i; data = if ($i -and (Test-Path $i)) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($i)) } else { '' } } } } }
 ConvertTo-Json @{ desktop = $d; links = @($all) } -Depth 4"""
 
 
@@ -76,7 +83,14 @@ def wanted():
     return made
 
 
-def wrong(there, want):
+def starts(link, distro):
+    """Does it start the command meant for it, in this folder of this distribution?"""
+    program, words = STARTS[link["name"]]
+    said = lambda flag, value: re.search(rf"(?<=[\s'\"]){flag}['\"]?\s+['\"]?{re.escape(value)}(?=['\"\s])", " " + link["words"])
+    return link["target"].lower().endswith("\\" + program) and words in link["words"] and bool(said("-d", distro) and said("--cd", str(ROOT)))
+
+
+def wrong(there, want, distro=os.environ.get("WSL_DISTRO_NAME", "")):
     """What is not right, in words, one line each."""
     said = []
     for name, shown in want.items():
@@ -86,6 +100,7 @@ def wrong(there, want):
         if len(mine) > 1:
             said.append(f"{name}: there {len(mine)} times")
         said += [f"{name}: shows another icon ({l['icon'] or 'none'})" for l in mine if picture(base64.b64decode(l["data"])) != shown]
+        said += [f"{name}: starts something else" for l in mine if not starts(l, distro)]
     return said + [f"{l['name']}: a shortcut this project does not write" for l in there["links"] if l["name"] not in want]
 
 
@@ -93,8 +108,54 @@ def read():
     return json.loads(powershell(READ, TITLE=TITLE))
 
 
+def linux(folder):
+    return Path(run("wslpath", folder).decode().strip())
+
+
+def keep(places, before=None):
+    """A copy of this project's shortcuts, whole before it counts."""
+    before = before or BEFORE
+    new = before.with_name(before.name + ".new")
+    shutil.rmtree(new, ignore_errors=True)
+    for n, place in enumerate(places):
+        (new / str(n)).mkdir(parents=True)
+        for link in place.glob(f"{TITLE}*.lnk"):
+            shutil.copyfile(link, new / str(n) / link.name)
+    new.rename(before)
+
+
+def put_back(places, before=None):
+    """The shortcuts as they were kept, and none beside them."""
+    before = before or BEFORE
+    for n, place in enumerate(places):
+        kept = {p.name: p.read_bytes() for p in (before / str(n)).glob("*.lnk")} if (before / str(n)).is_dir() else {}
+        for name, data in kept.items():
+            if not (place / name).exists() or (place / name).read_bytes() != data:
+                (place / name).write_bytes(data)
+        for link in place.glob(f"{TITLE}*.lnk"):
+            if link.name not in kept:
+                link.unlink()
+    shutil.rmtree(before)
+
+
 def write():
     desktop = read()["desktop"]
+    places = [p for p in (linux(desktop), linux(desktop) / "Impossible Runners") if p.is_dir()]
+    if BEFORE.exists():     # a run before this one was cut off
+        put_back(places)
+    BEFORE.parent.mkdir(exist_ok=True)
+    keep(places)
+    try:
+        make(desktop)
+        if said := wrong(read(), wanted()):
+            raise Refused("; ".join(said))
+    except BaseException:
+        put_back(places)
+        raise
+    shutil.rmtree(BEFORE)
+
+
+def make(desktop):
     scripts = f"\\\\wsl.localhost\\{os.environ['WSL_DISTRO_NAME']}" + str(ROOT / "scripts").replace("/", "\\")
     known = {"HERE": scripts, "DESK": desktop, "DISTRO": os.environ["WSL_DISTRO_NAME"],
              "ICON": scripts.removesuffix("scripts") + "identity\\icon.ico"}

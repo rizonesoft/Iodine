@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -52,13 +53,18 @@ class Shortcuts(unittest.TestCase):
                 subprocess.run([sys.executable, ROOT / "scripts/campaign-icon.py", "badge" if how == "frames" else how, ROOT / "identity/icon.ico", mark, out], check=True, capture_output=True)
                 cls.icons[name] = base64.b64encode(out.read_bytes()).decode()
 
+    @staticmethod
+    def starting(name, folder=ROOT, distro="Ubuntu"):
+        program, words = shortcuts.STARTS[name]
+        return {"target": "C:\\Programs\\" + program, "words": f"& 'wsl.exe' '-d' '{distro}' '--cd' '{folder}' '--exec' {words} x"}
+
     def there(self):
-        return {"desktop": "D", "links": [{"name": n, "folder": "D", "icon": "x.ico", "data": self.icons[n]} for n in self.want if n != shortcuts.RUNNER]}
+        return {"desktop": "D", "links": [{"name": n, "folder": "D", "icon": "x.ico", "data": self.icons[n], **self.starting(n)} for n in self.want if n != shortcuts.RUNNER]}
 
     def test_each_kind_of_fault_is_named(self):
         self.assertEqual(6, len(self.want))
         there = self.there()
-        self.assertEqual([f"{shortcuts.RUNNER}: not on the desktop"], shortcuts.wrong(there, self.want))
+        self.assertEqual([f"{shortcuts.RUNNER}: not on the desktop"], shortcuts.wrong(there, self.want, "Ubuntu"))
         first, second = there["links"][:2]
         first["data"] = second["data"]
         there["links"].append({**second, "folder": "D/Impossible Runners"})
@@ -66,6 +72,39 @@ class Shortcuts(unittest.TestCase):
         said = "\n".join(shortcuts.wrong(there, self.want))
         for part in (f"{first['name']}: shows another icon", f"{second['name']}: there 2 times", "old: a shortcut this project does not write"):
             self.assertIn(part, said)
+
+    def test_the_right_icon_on_something_else_is_found(self):
+        name = shortcuts.TITLE + " - Watch run"
+        for other in (self.starting(shortcuts.TITLE + " - Stop run"), self.starting(name, "/home/x/Other"), self.starting(name, f"{ROOT}2"), self.starting(name, distro="Debian"),
+                      {**self.starting(name), "target": "C:\\cmd.exe"}):
+            there = self.there()
+            next(l for l in there["links"] if l["name"] == name).update(other)
+            with self.subTest(other):
+                self.assertIn(f"{name}: starts something else", shortcuts.wrong(there, self.want, "Ubuntu"))
+
+    def test_a_run_that_fails_half_way_leaves_what_was_there(self):
+        with tempfile.TemporaryDirectory() as place:
+            desk, old = Path(place) / "desk", shortcuts.TITLE + " (Claude).lnk"
+            before = Path(place) / "build/before"
+            (desk / "Impossible Runners").mkdir(parents=True)
+            (desk / old).write_bytes(b"old")
+            (desk / "Other.lnk").write_bytes(b"another project's")
+
+            def half(_):
+                (desk / old).write_bytes(b"new")
+                (desk / f"{shortcuts.TITLE} - Stop run.lnk").write_bytes(b"new")
+                raise Refused("locked")
+            with mock.patch.multiple(shortcuts, BEFORE=before, read=lambda: {"desktop": "D"}, linux=lambda _: desk, make=half), self.assertRaisesRegex(Refused, "locked"):
+                shortcuts.write()
+            self.assertEqual({old: b"old", "Other.lnk": b"another project's"}, {p.name: p.read_bytes() for p in desk.glob("*.lnk")})
+            self.assertFalse(before.exists())
+            # Cut off before it could put anything back: the next run does it first.
+            shortcuts.keep([desk], before)
+            (desk / old).write_bytes(b"new")
+            seen = []
+            with mock.patch.multiple(shortcuts, BEFORE=before, read=lambda: {"desktop": "D"}, linux=lambda _: desk, make=lambda _: seen.append((desk / old).read_bytes()), wrong=lambda *_: [], wanted=dict):
+                shortcuts.write()
+            self.assertEqual([b"old"], seen)
 
     def test_no_icon_is_another_icon(self):
         there = self.there()

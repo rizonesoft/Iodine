@@ -6,7 +6,7 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: [symbols/**, site/**, identity/**, tools/**, tests/searches.json, .github/workflows/pages.yml]
+    paths: [symbols/**, site/**, family.json, identity/**, tools/**, tests/searches.json, .github/workflows/pages.yml]
   workflow_dispatch:
   workflow_call:
 
@@ -67,13 +67,21 @@ jobs:
       url: https://iodine.impossibleos.co/
     steps:
       - uses: actions/deploy-pages@v5
-      - name: Read it back
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: source
+      - uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+      - name: Read every file back
         env:
           BATCH: ${{ needs.build.outputs.batch }}
         run: |
           for i in $(seq 40); do
             live=$(curl -fsSL "https://iodine.impossibleos.co/data/symbols.json?v=$RANDOM$i" | head -c 40) || true
-            case "$live" in *"\"batch\":\"$BATCH\""*) echo "live: $BATCH"; exit 0;; esac
+            case "$live" in *"\"batch\":\"$BATCH\""*) echo "live: $BATCH"; break;; esac
             sleep 15
           done
-          echo "the site does not show batch $BATCH, but: $live"; exit 1
+          mkdir built && tar -xf artifact.tar -C built
+          python3 source/tools/live.py built --wait 300   # every file, not only the name of the batch

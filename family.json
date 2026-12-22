@@ -1,0 +1,8 @@
+{
+ "links": [
+  {"name": "Impossible OS", "short": "OS", "address": "https://impossibleos.co/", "repository": "rizonesoft/impossible-os"},
+  {"name": "Impossible SDK", "short": "SDK", "address": "https://sdk.impossibleos.co/", "repository": "rizonesoft/ImpossibleSDK"},
+  {"name": "Impossible Brand", "short": "Brand", "address": "https://brand.impossibleos.co/", "repository": "rizonesoft/ImpossibleBrand"},
+  {"name": "Impossible Fonts", "short": "Fonts", "address": "https://fonts.impossibleos.co/", "repository": "rizonesoft/ImpossibleFonts"}
+ ]
+}

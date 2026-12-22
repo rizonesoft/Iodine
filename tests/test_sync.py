@@ -465,6 +465,20 @@ class Push(Case):
     def count(self):
         return int(git(self.origin, "rev-list", "--count", "main"))
 
+    def test_the_counts_of_the_readme_come_with_the_symbols(self):
+        names = ("badges", "family", "pictures", "counts")
+        (self.a / "README.md").write_text("mine\n" + "".join(f"<!-- made:{n} -->\n<!-- /made:{n} -->\n" for n in names))
+        (self.a / "family.json").write_text((ROOT / "family.json").read_text())
+        git(self.a, "add", "README.md", "family.json")
+        git(self.a, "commit", "-qm", "a readme")
+        git(self.a, "push", "-q", "origin", "HEAD:main")
+        self.assertTrue(self.push(self.a))
+        text = git(self.origin, "show", "main:README.md")
+        many = len(json.loads(git(self.origin, "show", "main:symbols/index.json")))
+        self.assertTrue(text.startswith("mine\n"))
+        self.assertIn(f"**{many} symbols, ", text)
+        self.assertIsNone(self.push(self.a))
+
     def recorded(self):
         return json.loads(git(self.origin, "show", "main:symbols/sync.json"))["commit"]
 

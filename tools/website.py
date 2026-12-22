@@ -20,6 +20,7 @@ from html import escape
 from pathlib import Path
 
 import font
+from readme import family
 from sync import SDK, Refused, digest, discard, exchange, file_of, parse, rows
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,8 +65,9 @@ class Site:
                     self.drawn[file_of(s["name"], style, size, True)] = svg      # both parts in one folder
             self.parts[s["name"]] = 1 if first else 2
         self.asset = f"https://github.com/{font.FONTS}/releases/download/{fonts['release']}/{font.ASSET}"
+        self.family = family(root)
         self.templates = {name: (root / "site" / name).read_text() for name in ("page.html", "browser.html")}
-        parts = [compact(sorted(self.pictures.items())), *data.values(), compact(fonts), Path(__file__).read_bytes(),
+        parts = [compact(sorted(self.pictures.items())), *data.values(), compact(fonts), compact(self.family), Path(__file__).read_bytes(),
                  *(p.read_bytes() for folder in ("site", "identity") for p in sorted((root / folder).rglob("*")) if p.is_file())]
         style = (root / "site/style.css").read_text()     # the only place that holds a colour
         light, dark = (dict(re.findall(r"--([\w-]+):(#[0-9a-f]{6})\b", re.search(start + r"\{(.*?)\}", style, re.S)[1])) for start in (r":root", r":root\[data-theme=dark\]"))
@@ -97,7 +99,7 @@ class Site:
         if path.endswith("/") or not path:
             head = f'<link rel="canonical" href="{HOME}/{path}">\n' + head if "canonical" not in head else head
             path += "index.html"
-        shell = self.fill(self.templates["page.html"].replace("{{main}}", "\0"), batch=self.batch, home=HOME, title=escape(title), description=escape(description), head=head)
+        shell = self.fill(self.templates["page.html"].replace("{{main}}", "\0"), batch=self.batch, home=HOME, family="".join(f'<a href="{m["address"]}" title="{m["name"]}">{m["short"]}</a>' for m in self.family), title=escape(title), description=escape(description), head=head)
         self.files[path] = shell.replace("\0", main).encode()
 
     def cell(self, name, drawn, size):

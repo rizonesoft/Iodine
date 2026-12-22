@@ -499,6 +499,10 @@ def push(root, url=f"https://github.com/{SDK}.git", ask=github, say=print, tries
             (tree / "build").mkdir(exist_ok=True)
             subject = sync(tree, url, ask, say)
             git("add", "--all", "--force", "symbols", at=tree)
+            if git("diff", "--cached", "--name-only", at=tree) and (tree / "README.md").exists():
+                from readme import put, written     # its counts change with the symbols
+                put(tree / "README.md", written(tree).encode())
+                git("add", "README.md", at=tree)
             if not git("diff", "--cached", "--name-only", at=tree):
                 return None
             git(*who, "commit", "--quiet", "-m", subject, at=tree)
