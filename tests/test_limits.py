@@ -171,7 +171,7 @@ class Slower(unittest.TestCase):
             return "<script>" + "".join(f"fetch('{path}?{k}');" for k in range(n)) + "</script>"
         verdicts = {}
         plain, kinds = weigh(), ("requests to the first symbols", "requests of the browser", "requests of a symbol's page")
-        for more in sorted({int(plain[k][1] - plain[k][0]) + n for k in kinds for n in (0, 1)}):
+        for more in (1, max(int(plain[k][1] - plain[k][0]) for k in kinds) + 1):        # over each limit
             with self.subTest(more=more):
                 told = weigh(ask(more), ask(more))
                 self.assertEqual({k: plain[k][0] + more for k in kinds}, {k: told[k][0] for k in kinds})
@@ -190,6 +190,9 @@ class Slower(unittest.TestCase):
         self.assertAlmostEqual(300000 / 1024, told["bytes to the first symbols"][0] - plain["bytes to the first symbols"][0], delta=2)
         told = weigh("<style>#grid{opacity:0}</style><script>setTimeout(() => document.head.append(Object.assign(document.createElement('style'), {textContent: '#grid{opacity:1!important}'})), 3000)</script>")
         self.assertGreater(min(told["first symbols"][0], told["first symbols on a phone"][0]), 2500)
+        for hide in ("transform:scale(0)", "filter:blur(3px)"):       # nobody listed these: what is painted decides
+            late = weigh(f"<style id=late>#grid svg{{{hide}}}</style><script>setTimeout(() => document.querySelector('#late').remove(), 2500)</script>")
+            self.assertGreater(late["first symbols"][0], 2400, hide)
         first = json.loads((ROOT / "symbols/index.json").read_text())[0]["name"].encode()
         right = b'aria-label="' + first + b'"'
         self.assertEqual(1, files["index.html"].count(right))

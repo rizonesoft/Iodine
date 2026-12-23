@@ -40,7 +40,6 @@ const sign = inner => {
   const whole = inner.trim().replace(/\s*\/>|><\/(?:path|rect)>/g, '>').replace(/\bid="([^"]*)"|url\((?:&quot;|["']?)#([^)"'&]*)(?:&quot;|["']?)\)/g, (_, is, uses) => (is === undefined ? 'uses ' : 'is ') + ids.indexOf(is ?? uses));
   return [...whole].reduce((sum, c) => Math.imul(sum, 31) + c.charCodeAt(0) | 0, 7);
 };
-const drawn = JSON.parse(readFileSync(join(folder, 'data/regular-20.json'), 'utf8')).drawings;
 const parts = Object.create(null), site = await serve(folder), browser = await chromium.launch();
 
 /* A page whose every answer is counted. A failed one, one from elsewhere and an error in the page end the run. */
@@ -61,17 +60,7 @@ async function open(path, {view = DESKTOP, slow = false, before} = {}) {
   await line.send('Network.setCacheDisabled', {cacheDisabled: true});
   if (slow) await line.send('Network.emulateNetworkConditions', {offline: false, latency: 150, downloadThroughput: 2e5, uploadThroughput: 1e5});
   if (view === PHONE) await line.send('Emulation.setCPUThrottlingRate', {rate: 4});
-  /* When the first symbols can be seen: the frame after the one in which every cell of the window shows its own symbol: its name and its drawing. */
-  await page.addInitScript(({names, signs, sign}) => {
-    sign = (0, eval)(sign);
-    const look = () => {
-      const cells = [...document.querySelectorAll('#grid .cell')].filter(c => c.getBoundingClientRect().top < innerHeight), seen = c => { const s = c.querySelector('svg'); return s?.childElementCount && s.checkVisibility({opacityProperty: true, visibilityProperty: true}); };
-      const there = cells.every((c, i) => seen(c) && c.getAttribute('aria-label') === names[i] && sign(c.querySelector('svg').innerHTML) === signs[i]) ? cells.length : 0;
-      requestAnimationFrame(there > (innerWidth > 800 ? 50 : 20) ? now => { window.symbolsAt = now; } : look);
-    };
-    requestAnimationFrame(look);
-  }, {names: symbols.slice(0, 400).map(s => s.name), signs: drawn.slice(0, 400).map(sign), sign: `${sign}`});
-  await before?.(page);
+  await before?.(page, line);
   await page.goto(site.address + path, {waitUntil: 'commit'});
   const right = () => assert.deepEqual(faults, [], path);
   return {page, line, asked, right, end: async () => { right(); await context.close(); }};
@@ -83,17 +72,64 @@ const weigh = (name, asked) => {
   note(`requests ${name}`, asked.length);
 };
 
+/* When the first symbols can be seen. Two things have to be so: every cell in the window has the name and the whole drawing of its own
+   symbol, and the picture on the screen shows every cell as the finished page does. The pictures are those the browser itself paints, so
+   whatever may hide or change a symbol counts, without a list of the ways to do it. */
+async function watch(page, line) {
+  const drawn = JSON.parse(readFileSync(join(folder, 'data/regular-20.json'), 'utf8')).drawings, frames = [];
+  await page.addInitScript(({names, signs, sign}) => {
+    sign = (0, eval)(sign);
+    const look = () => {
+      const cells = [...document.querySelectorAll('#grid .cell')].filter(c => c.getBoundingClientRect().top < innerHeight);
+      const there = cells.every((c, i) => c.getAttribute('aria-label') === names[i] && sign(c.querySelector('svg')?.innerHTML ?? '') === signs[i]) ? cells.length : 0;
+      requestAnimationFrame(there > (innerWidth > 800 ? 50 : 20) ? now => { window.symbolsAt = now; } : look);
+    };
+    requestAnimationFrame(look);
+  }, {names: symbols.slice(0, 400).map(s => s.name), signs: drawn.slice(0, 400).map(sign), sign: `${sign}`});
+  line.on('Page.screencastFrame', ({data, metadata, sessionId}) => { frames.push({data, at: metadata.timestamp}); line.send('Page.screencastFrameAck', {sessionId}).catch(() => {}); });
+  await line.send('Page.enable');
+  await line.send('Page.startScreencast', {format: 'png', everyNthFrame: 1});
+  return frames;
+}
+/* The number of the first picture in which every cell is as in the last one, where each has to show something. */
+async function seen(page, line, frames, view) {
+  /* The finished page is the one of five seconds after its start, four times the longest limit. */
+  await page.evaluate(() => new Promise(done => setTimeout(done, Math.max(300, 5000 - performance.now()))));
+  await line.send('Page.stopScreencast');
+  const cells = await page.$$eval('#grid .cell svg', all => all.map(s => s.getBoundingClientRect()).filter(b => b.top >= 0 && b.bottom <= innerHeight).map(b => [Math.floor(b.x), Math.floor(b.y), Math.ceil(b.width), Math.ceil(b.height)]));
+  const beside = await browser.newPage();
+  const said = await beside.evaluate(async ([frames, cells, width]) => {
+    const look = async data => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      if (image.width !== width) throw new Error(`a picture is ${image.width} wide, not ${width}`);
+      const canvas = new OffscreenCanvas(image.width, image.height), on = canvas.getContext('2d', {willReadFrequently: true});
+      on.drawImage(image, 0, 0);
+      return cells.map(box => on.getImageData(...box).data);
+    };
+    const last = await look(frames.at(-1)), empty = last.filter(d => d.every((v, i) => v === d[i % 4])).length;
+    if (!cells.length || empty) return {empty: empty || 'no'};
+    for (let n = 0; n < frames.length; n++) if ((await look(frames[n])).every((d, c) => d.every((v, i) => v === last[c][i]))) return {n};
+  }, [frames.map(f => f.data), cells, view.width]);
+  await beside.close();
+  assert.equal(said.empty, undefined, `${said.empty} cells of the finished page show nothing`);
+  return said.n;
+}
+
 /* The first symbols, on a slow line with nothing cached, and what had travelled by then. */
 parts.weight = async () => {
   for (const view of [DESKTOP, PHONE]) {
-    const {page, asked, end} = await open('/', {view, slow: true});
+    let frames;
+    const {page, line, asked, end} = await open('/', {view, slow: true, before: async (...both) => { frames = await watch(...both); }});
     await page.waitForFunction(() => window.symbolsAt);
-    const [at, began] = await page.evaluate(() => [window.symbolsAt, performance.timeOrigin]);
-    note(`first symbols${view === PHONE ? ' on a phone' : ''}`, at);
     await ready(page); await quiet(page);
+    const [there, began] = await page.evaluate(() => [window.symbolsAt, performance.timeOrigin]);
+    const n = await seen(page, line, frames, view), painted = frames.map(f => f.at * 1000 - began), at = Math.max(there, painted[n]);
+    note(`first symbols${view === PHONE ? ' on a phone' : ''}`, at);
     if (view === DESKTOP) {
-      /* Everything asked for by then counts whole, also what was still on its way: the same on a fast and on a busy machine. */
-      const all = [...asked.values()], until = all[0].from + (began + at) / 1000 - all[0].wall, early = all.filter(a => a.from <= until);
+      /* Everything asked for by then counts whole, also what was still on its way. While the very next picture is painted the page may ask
+         on, more or less of it on a fast or a busy machine, and that keeps nobody waiting: it does not count. */
+      const next = painted.findIndex(t => t >= there), by = n <= next ? there : at;
+      const all = [...asked.values()], until = all[0].from + (began + by) / 1000 - all[0].wall, early = all.filter(a => a.from <= until);
       assert.equal(all[0].url, site.address + '/');
       assert.ok(early.every(a => a.done), 'an answer did not end');
       weigh('to the first symbols', early);
