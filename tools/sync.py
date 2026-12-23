@@ -443,6 +443,15 @@ def locked(root, wait=1800):
         yield
 
 
+def agreed(root, name, owner, here):
+    """family.json says the same of a copy as the tool that takes it: its owner, and where it stands here."""
+    data = parse((root / "family.json").read_bytes(), "family.json")
+    rows = data.get("rows") if isinstance(data, dict) else None
+    mine = [r for r in rows if isinstance(r, dict) and r.get("name") == name] if isinstance(rows, list) else []
+    if [(r.get("owner"), r.get("here")) for r in mine] != [(owner, here)]:
+        raise Refused(f"family.json: {name} is taken from {owner} into {', '.join(here) or 'nothing here'}, and its row says something else")
+
+
 def sync(root, url=f"https://github.com/{SDK}.git", ask=github, say=print):
     """Make symbols/ right. Returns the subject of a commit for what changed, or None."""
     for left in (root / "build/symbols.new", *(root / "build").glob("sdk-*")):  # by a run that was killed
@@ -547,6 +556,7 @@ def main():
     parser.add_argument("--push", action="store_true", help="commit and push from a worktree of the newest main")
     args = parser.parse_args()
     try:
+        agreed(ROOT, "symbols", SDK, ["symbols/"])
         with locked(ROOT):
             if args.push:
                 commit = push(ROOT)

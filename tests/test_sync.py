@@ -1,3 +1,4 @@
+import contextlib
 import errno
 import json
 import os
@@ -450,6 +451,15 @@ class Stops(Case):
         code = "import sys; sys.path.insert(0, 'tools'); import sync; sync.sync = lambda *a: (_ for _ in ()).throw(sync.Refused('why')); sys.argv = ['x']; sys.exit(sync.main())"
         done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual((2, "refused: why\n"), (done.returncode, done.stderr))
+
+
+    def test_the_map_of_the_family_and_the_sync_say_the_same(self):
+        agreed, file = sync.agreed, self.temp / "family.json"
+        row = {"name": "symbols", "owner": sync.SDK, "here": ["symbols/"]}
+        for rows, good in (([row], True), ([], False), ([row, row], False), ([{**row, "owner": "x/y"}], False), ([{**row, "here": ["drawings/"]}], False), ("no", False)):
+            file.write_text(json.dumps({"rows": rows}))
+            with contextlib.nullcontext() if good else self.assertRaisesRegex(sync.Refused, "says something else"):
+                agreed(self.temp, "symbols", sync.SDK, ["symbols/"])
 
 
 class Push(Case):

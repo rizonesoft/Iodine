@@ -39,7 +39,7 @@ DAY, PATIENCE = 86400, 900      # PATIENCE: seconds for all files of the live we
 ONCE = "seen once"
 # Every form a symbol can be taken in, said here a second time: a form the website lost, or got without a check, is found.
 FORMS = ("svg", "html", "data", "react", "vue", "svelte", "png", "ico"), ("c",), ("character", "css", "xaml", "win32")
-OWNERS = {"symbols": sync.SDK, "icon": identity.BRAND, "font": font.FONTS}      # where the tools really take them
+TAKEN = {"symbols": (sync.SDK, ["symbols/"]), "icon": (identity.BRAND, ["identity/"]), "font": (font.FONTS, [])}     # what the tools really do
 # how: "repair" makes it again, "publish" publishes, "person" becomes an issue, "again" becomes one when the next run
 # finds it too, "wait" is somebody else's next step
 Found = namedtuple("Found", "state what how", defaults=("",))
@@ -56,11 +56,11 @@ def table(root):
         good = isinstance(row, dict) and set(row) == {"name", "owner", "there", "here", "kind"} and row["kind"] in KINDS and row["name"] in CHECKS and row["name"] not in found
         if not good or not all(isinstance(row[k], str) and row[k] for k in ("name", "owner", "there")) or not isinstance(row["here"], list):
             raise Refused(f"family.json: a row is not name, owner, there, here and kind, once: {row}")
-        if row["owner"] != OWNERS.get(row["name"], row["owner"]):
-            raise Refused(f"family.json: {row['name']} is taken from {OWNERS[row['name']]}, not from {row['owner']}")
         found[row["name"]] = row
     if lost := set(CHECKS) - set(found):
         raise Refused(f"family.json: no row for {', '.join(sorted(lost))}")
+    for name, what in TAKEN.items():
+        sync.agreed(root, name, *what)
     return found, about
 
 
@@ -150,7 +150,10 @@ def forms(at):
         said = [json.loads(line) for line in at.forms.read_text().splitlines()]
         last = said.pop() if said and "looked" in said[-1] else {"looked": 0, "forms": {}}
         done, forms, (all_of, c, letters) = last["looked"], dict(last["forms"]), FORMS
-        with_letter = forms.get("character", 0)
+        has, codes = at.letters(), {r["name"]: {r["codepoint"][2:]} if r["codepoint"] else set() for r in rows}
+        for code, name in parse((at.root / "symbols/legacy-aliases.json").read_bytes(), "legacy-aliases.json").items():
+            codes[name].add(code.removeprefix("U+"))
+        with_letter = sum(len(r["styles"]) for r in rows if codes[r["name"]] & has)      # by the release itself, not by the website
         right = {**dict.fromkeys(all_of, want), **dict.fromkeys(c, named), **dict.fromkeys(letters, with_letter)}
         short = [f"{form}: {forms.get(form, 0)} of {right.get(form, 0)}" for form in sorted({*right, *forms}) if forms.get(form, 0) != right.get(form, 0)] if done == want else []
         found = [Found("changed", f"{f['symbol']}: {f['form']}: {f['what']}", "person") for f in said]
@@ -365,6 +368,15 @@ class At:
     def fonts(self, path):
         return github(path, font.FONTS)
 
+    def letters(self):
+        """The code points of the font's latest release."""
+        tag, sha = font.latest(self.fonts)
+        try:
+            archive = font.download(tag)
+        except (Refused, subprocess.TimeoutExpired) as error:
+            raise Unreached(str(error)) from None
+        return set(font.read(tag, sha, archive)["codes"])
+
     def here(self, path):
         return parse(run("gh", "api", f"repos/{HERE}{path}", timeout=60), "GitHub")
 
@@ -483,8 +495,9 @@ def repair(tree, at, failed, say=print):
 
 def confirmed(found, known):
     """What one run alone has seen may pass: it is a person's matter when the run before had seen it too."""
-    before, seen = known.get(ONCE, []), [f.what for findings in found.values() for f in findings if f.how == "again"]
-    return {name: [f._replace(how="person") if f.how == "again" and f.what in before else f for f in findings] for name, findings in found.items()}, seen
+    which = lambda what: re.sub(r", which answers \d+$", "", what)        # 404 today and 410 tomorrow: the same dead link
+    before, seen = [which(w) for w in known.get(ONCE, [])], [which(f.what) for findings in found.values() for f in findings if f.how == "again"]
+    return {name: [f._replace(how="person") if f.how == "again" and which(f.what) in before else f for f in findings] for name, findings in found.items()}, seen
 
 
 def remember(before, found, now):

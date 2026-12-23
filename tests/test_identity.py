@@ -1,5 +1,7 @@
 """The icon: taken from Impossible Brand, and shown by every shortcut."""
 import base64
+import contextlib
+import io
 import json
 import subprocess
 import sys
@@ -99,7 +101,7 @@ class Shortcuts(unittest.TestCase):
                 (desk / old).write_bytes(b"new")
                 (desk / f"{shortcuts.TITLE} - Stop run.lnk").write_bytes(b"new")
                 raise Refused("locked")
-            with mock.patch.multiple(shortcuts, BEFORE=before, read=lambda: now, linux=Path, make=half), self.assertRaisesRegex(Refused, "locked"):
+            with mock.patch.multiple(shortcuts, BEFORE=before, read=lambda: now, powershell=lambda *_: f"{desk}\n", linux=Path, make=half), self.assertRaisesRegex(Refused, "locked"):
                 shortcuts.write()
             self.assertEqual({old: b"old", "Other.lnk": b"another project's"}, {p.name: p.read_bytes() for p in desk.glob("*.lnk")})
             self.assertEqual(b"icon", icon.read_bytes())
@@ -108,9 +110,22 @@ class Shortcuts(unittest.TestCase):
             shortcuts.keep([desk], {}, before)
             (desk / old).write_bytes(b"new")
             seen = []
-            with mock.patch.multiple(shortcuts, BEFORE=before, read=lambda: now, linux=Path, make=lambda _: seen.append((desk / old).read_bytes()), wrong=lambda *_: [], wanted=dict):
+            with mock.patch.multiple(shortcuts, BEFORE=before, read=lambda: now, powershell=lambda *_: f"{desk}\n", linux=Path, make=lambda _: seen.append((desk / old).read_bytes()), wrong=lambda *_: [], wanted=dict):
                 shortcuts.write()
             self.assertEqual([b"old"], seen)
+            # Windows holds the file while the old one is put back: nothing is half written, the copy stays, --check says so, and the next run ends it.
+            shortcuts.keep([desk], {}, before)
+            (desk / old).write_bytes(b"new")
+            with mock.patch.multiple(shortcuts, BEFORE=before, read=self.fail, powershell=lambda *_: f"{desk}\n", linux=Path):
+                with mock.patch.object(shortcuts.os, "replace", side_effect=PermissionError("held")), self.assertRaises(PermissionError):
+                    shortcuts.write()
+                self.assertEqual((b"new", b"old", []), ((desk / old).read_bytes(), (before / "0" / old).read_bytes(), list(desk.glob("*.new"))))
+                with mock.patch.object(shortcuts.sys, "argv", ["shortcuts.py", "--check"]), contextlib.redirect_stdout(io.StringIO()) as said:
+                    self.assertEqual(1, shortcuts.main())
+                self.assertIn("cut off", said.getvalue())
+            with mock.patch.multiple(shortcuts, BEFORE=before, read=lambda: now, powershell=lambda *_: f"{desk}\n", linux=Path, make=lambda _: None, wrong=lambda *_: [], wanted=dict):
+                shortcuts.write()
+            self.assertEqual((b"old", False), ((desk / old).read_bytes(), before.exists()))
 
     def test_no_icon_is_another_icon(self):
         there = self.there()

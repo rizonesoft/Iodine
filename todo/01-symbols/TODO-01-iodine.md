@@ -287,6 +287,15 @@ The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns 
     - Each guide named in `family.json`, or each part of it, stands in `docs/sources.json`, also one that speaks of no file; a link to a heading that is not there is found.
     - That a red test stops the publication is the order of the jobs, held by a test on the workflow files and seen on GitHub: run 51217330646 stopped at a limit and published nothing.
 
+  - **After the plan review of 2026-12-23 at 04:32** (its record is the section's present one):
+    - Before each publication the export code is held against the SDK for every symbol in every form of text, on the folder that is published. The pictures of every symbol take six minutes and stay with the drift run; the browser tests before a publication look at PNG and ICO of a few.
+    - How many symbols have a character is counted from the release of the font and the code points of the SDK, never from what the website says of itself.
+    - A shortcut or an icon is put back whole or not at all, so a full disk or a file that Windows holds leaves what stood there, and the copy of before stays until all is back. `--check` tells of a run that was cut off, and the next `--here` puts back first and reads afterwards. Every other file this section writes is written beside its place and then moved there.
+    - The sync refuses to run when the row of `family.json` names another owner or another place, as the drift run does.
+    - A dead link is known by its guide and address, whatever number it answers with.
+    - The issue is the hand-over of a wrong drawing. GitHub has no way to Impossible SDK's agents, so the next run on the operator's computer asks `impossible/apps`, as its brief says; the issue stays open and is one, so nothing is lost or asked twice in the meantime.
+    - Where the third item says "gone after a repair" of an export, it means a damaged file of the website. A fault in the export code itself is an issue, stops each publication, and is gone when the code is right.
+
 **Build order:**
 
 1. Compare every asset with its source. Done when: each planted drift is found.

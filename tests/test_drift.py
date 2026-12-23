@@ -94,6 +94,7 @@ class Whole(unittest.TestCase):
         at.sdk, at.url, at.brand = self.sdk.ask, str(self.sdk.place), self.brand
         at.fonts = lambda path: {"tag_name": "v9.9", "assets": [{"name": "iodine.zip", "digest": "sha256:" + "0" * 64}]}
         at.here = lambda path: dict(said)
+        at.letters = lambda: {"E74E"}
         at.backlinks = lambda: [("Impossible OS", "website", "links here")]
         at.status = lambda address: 200
         return at
@@ -197,11 +198,12 @@ class Check(Whole):
     def test_a_look_at_the_forms_that_was_cut_short_is_told(self):
         rows = json.loads((self.home / "symbols/index.json").read_text())
         want, named = sum(len(r["styles"]) for r in rows), sum(len(r["styles"]) for r in rows if r.get("c"))
-        forms = {**dict.fromkeys(drift.FORMS[0], want), "c": named, **dict.fromkeys(drift.FORMS[2], 2)}
+        forms = {**dict.fromkeys(drift.FORMS[0], want), "c": named, **dict.fromkeys(drift.FORMS[2], next(len(r["styles"]) for r in rows if r["codepoint"] == "U+E74E"))}
         whole = json.dumps({"looked": want, "forms": forms})
         self.at.forms, fault = self.temp / "forms.jsonl", json.dumps({"symbol": "Save", "form": "png", "what": "wrong"})
         for lines, states in ((whole, []), (f'{fault}\n{whole}', ["changed"]), (fault, ["changed", "unreachable"]), (f'{fault}\n{{"loo', ["unreachable"]), ("", ["unreachable"]), (json.dumps({"looked": want - 1, "forms": forms}), ["unreachable"]), (f'{{"looked":{want}}}', ["unreachable"]),
-                              *((json.dumps({"looked": want, "forms": {**forms, form: n}}), ["unreachable"]) for form, n in (("png", 0), ("svg", want - 1), ("xaml", 1), ("c", named + 1), ("angular", want)))):
+                              *((json.dumps({"looked": want, "forms": {**forms, form: n}}), ["unreachable"]) for form, n in (("png", 0), ("svg", want - 1), ("xaml", 1), ("c", named + 1), ("angular", want))),
+                              (json.dumps({"looked": want, "forms": {k: v for k, v in forms.items() if k not in drift.FORMS[2]}}), ["unreachable"] * 4)):
             self.at.forms.write_text(lines)
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(states, [f.state for f in drift.forms(self.at)], lines)
@@ -214,7 +216,7 @@ class Check(Whole):
     def test_the_table_has_a_row_for_each_thing_and_no_other(self):
         file = self.home / "family.json"
         good = json.loads(file.read_text())
-        for change in (lambda d: d["rows"].pop(), lambda d: d["rows"].append(d["rows"][0]), lambda d: d["rows"][0].update(kind="other"), lambda d: d["rows"][0].pop("owner"), lambda d: d["rows"][0].update(owner="rizonesoft/Other"), lambda d: d.pop("about")):
+        for change in (lambda d: d["rows"].pop(), lambda d: d["rows"].append(d["rows"][0]), lambda d: d["rows"][0].update(kind="other"), lambda d: d["rows"][0].pop("owner"), lambda d: d["rows"][0].update(owner="rizonesoft/Other"), lambda d: d["rows"][0].update(here=["drawings/"]), lambda d: d.pop("about")):
             data = json.loads(json.dumps(good))
             change(data)
             file.write_text(json.dumps(data))
@@ -235,6 +237,13 @@ class Workflows(unittest.TestCase):
         self.assertIn("needs.tests.result == 'success'", text["drift"].split("\n  site:\n")[1])
         self.assertEqual(3, text["pages"].count("ref: ${{ inputs.commit || 'main' }}"))
         self.assertIn("--memory build/drift.json", text["drift"])
+        # Each check stands before the upload of the very folder it looked at, and none may fail in silence.
+        build = text["pages"].split("\n  build:\n")[1].split("\n  deploy:\n")[0]
+        checks, upload = build.split("actions/upload-pages-artifact")
+        self.assertIn("path: _site", upload)
+        self.assertEqual(["check.mjs", "every.mjs", "limits.mjs"], re.findall(r"run: node tools/browser/(\S+) _site symbols", checks))
+        self.assertNotRegex(build, r"continue-on-error|run: .*(\|\||;)|\n        if:")
+        self.assertRegex(text["pages"].split("\n  deploy:\n")[1], r"^    needs: build\n")
 
     def test_a_website_that_cannot_be_built_does_not_keep_the_repair_from_running(self):
         steps = re.split(r"\n      - ", (ROOT / ".github/workflows/drift.yml").read_text())
@@ -430,6 +439,8 @@ class Issues(unittest.TestCase):
             found, once = drift.confirmed(now, json.loads(json.dumps(known)))
             self.assertEqual(how, found["guides"][0].how if found["guides"] else None)
             known = {drift.ONCE: once}
+        gone = {"guides": [drift.Found("changed", "docs/use.md leads to x, which answers 410", "again")]}        # the same link, dead in another way
+        self.assertEqual("person", drift.confirmed(gone, known)[0]["guides"][0].how)
 
     def test_what_is_repaired_or_waits_for_others_opens_none(self):
         self.run_after(0, symbols=[drift.Found("changed", "x", "repair")], guides=[drift.Found("behind", "x", "wait")])
@@ -637,7 +648,7 @@ class Website(Small):
         looked = self.root / "forms.jsonl"
         looked.write_text(json.dumps(self.looked()[0]))
         at = drift.At(self.root, self.out, looked)
-        at.home = f"http://127.0.0.1:{server.server_port}/"
+        at.home, at.letters = f"http://127.0.0.1:{server.server_port}/", lambda: set(FONTS["codes"])
         with mock.patch.object(live, "PACE", 5000):
             self.assertEqual([], drift.website(at))
             (copy / "icons/Save/index.html").write_text("old")

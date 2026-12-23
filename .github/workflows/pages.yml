@@ -67,6 +67,9 @@ jobs:
         run: tools/browser/install.sh chromium firefox webkit
       - name: Test what will be published
         run: node tools/browser/check.mjs _site symbols
+      # In text alone, which takes seconds: the pictures of every symbol are looked at by the drift run.
+      - name: Every symbol in every form of text is the drawing of the SDK
+        run: node tools/browser/every.mjs _site symbols --text
       - name: Speed and use of resources, each beside its limit
         run: node tools/browser/limits.mjs _site symbols --build measured.json
       - uses: actions/upload-pages-artifact@v5

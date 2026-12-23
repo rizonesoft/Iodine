@@ -125,6 +125,16 @@ def keep(places, icons, before=None):
     new.rename(before)
 
 
+def replace(file, data):
+    """Whole or not at all: a full disk or a file Windows holds leaves what stood there."""
+    new = file.with_name(file.name + ".new")
+    try:
+        new.write_bytes(data)
+        os.replace(new, file)
+    finally:
+        new.unlink(missing_ok=True)
+
+
 def put_back(places, before=None):
     """The shortcuts as they were kept, and none beside them."""
     before = before or BEFORE
@@ -132,23 +142,23 @@ def put_back(places, before=None):
         kept = {p.name: p.read_bytes() for p in (before / str(n)).glob("*.lnk")} if (before / str(n)).is_dir() else {}
         for name, data in kept.items():
             if not (place / name).exists() or (place / name).read_bytes() != data:
-                (place / name).write_bytes(data)
+                replace(place / name, data)
         for link in place.glob(f"{TITLE}*.lnk"):
             if link.name not in kept:
                 link.unlink()
     for icon, data in json.loads((before / "icons.json").read_text()).items():
         if data and not (there := linux(icon)).exists():       # the kit clears away what the new ones do not show
             there.parent.mkdir(parents=True, exist_ok=True)
-            there.write_bytes(base64.b64decode(data))
+            replace(there, base64.b64decode(data))
     shutil.rmtree(before)
 
 
 def write():
-    now = read()
-    desktop = now["desktop"]
+    desktop = powershell("[Environment]::GetFolderPath('Desktop')").strip()
     places = [p for p in (linux(desktop), linux(desktop) / "Impossible Runners") if p.is_dir()]
-    if BEFORE.exists():     # a run before this one was cut off
+    if BEFORE.exists():     # a run before this one was cut off: what it broke may not even be readable
         put_back(places)
+    now = read()
     BEFORE.parent.mkdir(exist_ok=True)
     keep(places, {l["icon"]: l["data"] for l in now["links"] if l["icon"]})
     try:
@@ -179,6 +189,9 @@ def main():
         return 2
     if not sys.argv[1:]:
         write()
+    elif BEFORE.exists():
+        print("a run that wrote the shortcuts was cut off: what stood before it is put back by the next one")
+        return 1
     said = wrong(read(), wanted())
     print("\n".join(said) or f"{len(LINKS)} shortcuts stand on the desktop, each with the present icon")
     return 1 if said else 0
