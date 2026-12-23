@@ -36,7 +36,7 @@ const jobs = [];
 /* The forms are said a second time in tools/forms.json: one the website lost, or got without a check, is found. SVG as drawn is the file itself. */
 const meant = Object.values(FORMS).flat();
 for (const kind of new Set([...meant, ...Object.keys(KINDS)])) if (kind !== 'raw' && (!KINDS[kind] || !meant.includes(kind))) fault('every symbol', kind, KINDS[kind] ? 'is offered, and nobody checks it' : 'is not offered');
-for (const needs of ['c', 'code']) for (const kind of FORMS[needs]) if (KINDS[kind] && KINDS[kind].needs !== needs) fault('every symbol', kind, `does not ask for its ${needs}`);
+for (const [needs, all] of Object.entries(FORMS)) for (const kind of all) if (KINDS[kind] && KINDS[kind].needs !== (needs === 'all' ? undefined : needs)) fault('every symbol', kind, `is offered to those with ${KINDS[kind].needs ?? 'anything'}, not with ${needs}`);
 for (const [name, about] of theirs) {
   if (only.length && !only.includes(name)) continue;
   if (!at.has(name)) { fault(name, 'all', 'is not in the list of the website'); continue; }
