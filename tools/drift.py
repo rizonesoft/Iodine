@@ -47,7 +47,7 @@ TAKEN = {"symbols": (sync.SDK, ["symbols/"]), "icon": (identity.BRAND, ["identit
 Found = namedtuple("Found", "state what how key", defaults=("", ""))
 # The guides whose first line says to the SDK's own check what they were read against, and when.
 LINED = ("docs/use.md",)
-LINE = re.compile(r"<!-- page: [^\n]*? -->\n")
+LINE = re.compile(r"^<!-- page: .*? -->\r?\n", re.M)
 
 
 def table(root):
@@ -198,18 +198,20 @@ def links(at):
 
 
 def relations():
-    """What the tools here take, make and publish, as rows of the SDK's list: (kind, owner, from, to)."""
+    """What the tools here take, make and publish, as rows of the SDK's list: (kind, owner, from, to, what else a row says)."""
     sdk, brand, me = sync.SDK.split("/")[1], identity.BRAND.split("/")[1], family.ME
     copies = [(sdk, f"icons/{p}", f"symbols/{p}") for p in (*sync.STYLES, *(f"more/{s}" for s in sync.STYLES), *sync.DATA)]
     copies += [(brand, f"{identity.PLACE}/{there}", f"identity/{name}") for name, there in identity.FILES.items()]
-    return {("copy", *c) for c in copies} | {("made", me, "tools/readme.py", "README.md"), ("live", me, None, HOME)} | {("docs", me, None, guide) for guide in LINED}
+    return {("copy", *c, "") for c in copies} | {("made", me, "tools/readme.py", "README.md", ""), ("live", me, None, HOME, "")} | {("docs", me, None, guide, "") for guide in LINED}
 
 
 def of_family(at):
     """The list Impossible SDK keeps of who takes what from whom: is it the same as what is done here, and how does it judge that?"""
     rows, members = at.kin()
-    want, there = relations(), Counter((r["kind"], r["owner"], r.get("from"), r["to"]) for r, _, _ in rows)
-    line = lambda kind, owner, source, to: f"{to}, {kind} from {owner}{f' {source}' if source else ''}"
+    # What else a row may say changes what it asks for: "part" lets files be missing.
+    also = lambda row: ", ".join(f"{k}: {json.dumps(row[k])}" for k in sorted(set(row) - {"kind", "owner", "consumer", "from", "to"}))
+    want, there = relations(), Counter((r["kind"], r["owner"], r.get("from"), r["to"], also(r)) for r, _, _ in rows)
+    line = lambda kind, owner, source, to, more: f"{to}, {kind} from {owner}{f' {source}' if source else ''}{f', {more}' if more else ''}"
     found = [Found("changed", f"the list of Impossible SDK has no row for {line(*r)}", "person", r[3]) for r in sorted(want - set(there), key=str)]
     found += [Found("changed", f"the list of Impossible SDK has a row that nothing here does: {line(*r)}", "person", r[3]) for r in sorted(set(there) - want, key=str)]
     found += [Found("changed", f"the list of Impossible SDK has {n} rows for {line(*r)}", "person", r[3]) for r, n in there.items() if n > 1]
@@ -229,9 +231,9 @@ def guides(at):
     """Each guide was read against the present state of what it speaks of, and its links answer."""
     known, found, asked = sources(at.root), [], {}
     for name in LINED:
-        text = passage(at.root, name) or ""
+        text = (at.root / name).read_bytes().decode() if (at.root / name).is_file() else ""      # its line ends too are the SDK's
         said = re.match(r"<!-- page: .* reviewed=(\d{4}-\d\d-\d\d) ", text)
-        if name not in known or not said or not text.startswith(first_line(known[name], said[1])):
+        if name not in known or not said or not text.startswith(first_line(known[name], said[1])) or len(LINE.findall(text)) != 1:
             found.append(Found("changed", f"{name} does not begin with the line of `tools/drift.py --read {name}`", "person"))
     for name in table(at.root)[0]["guides"]["here"]:
         parts = [] if name in known else titles((at.root / name).read_text(encoding="utf-8"), 2) if (at.root / name).is_file() else [""]
@@ -327,8 +329,7 @@ def read(root, guide):
     data[guide], files = now, {}
     if guide in LINED:
         text = (root / guide).read_bytes().decode()
-        old = LINE.match(text)
-        files[root / guide] = (first_line(now, time.strftime("%Y-%m-%d", time.gmtime())) + text[old.end() if old else 0:]).encode()
+        files[root / guide] = (first_line(now, time.strftime("%Y-%m-%d", time.gmtime())) + LINE.sub("", text)).encode()
     readme.put({**files, root / "docs/sources.json": (json.dumps(data, indent=1) + "\n").encode()})
 
 
@@ -580,24 +581,27 @@ def confirmed(found, known):
     return {name: [f._replace(how="person") if f.how == "again" and which(f) in before else f for f in findings] for name, findings in found.items()}, seen
 
 
+def apart(found, known):
+    """A row that holds several things becomes one for each, "row: thing", with a memory and an issue of its own.
+    When nobody answered for the whole row, nobody did for a thing that is remembered."""
+    out = {}
+    for name, findings in found.items():
+        whole = out[name] = [f for f in findings if not f.key]
+        silent = [f for f in whole if f.state == "unreachable"]
+        for key in dict.fromkeys([f.key for f in findings if f.key] + [k.partition(": ")[2] for k in known if k.startswith(f"{name}: ")]):
+            out[f"{name}: {key}"] = [f for f in findings if f.key == key] or silent
+    return out
+
+
 def remember(before, found, now):
     """{row: {"state", "since"}} of what is not in step: a row that could not be looked at keeps what was known."""
     after = {}
     for name, findings in found.items():
         word, old = state([f for f in findings if f.how != "wait"]), before.get(name)
-        silent = {f.key or name for f in findings if f.state == "unreachable"}
-        was = (old or {}).get("silent") or ({name: old["since"]} if old and old["state"] == "unreachable" else {})
-        if name in silent:              # nobody answered at all, so no part of the row has either
-            silent |= set(was)
-        silent = {key: was.get(key, now) for key in sorted(silent)}
         if any(f.how == "person" for f in findings):
             after[name] = {"state": word, "since": old["since"] if old and old["state"] != "unreachable" else now, "seen": True}
-        elif silent:
-            after[name] = {**(old if old and old["state"] != "unreachable" else {"state": "unreachable", "since": min(silent.values())}), "seen": False}
-        if name in after and silent:
-            after[name]["silent"] = silent
-        elif name in after:
-            after[name].pop("silent", None)
+        elif any(f.state == "unreachable" for f in findings):
+            after[name] = {**(old or {"state": "unreachable", "since": now}), "seen": False}
     return after
 
 
@@ -606,6 +610,10 @@ def issues(found, known, now, ask, say=print):
     opened = {}
     for issue in ask("GET", "issues?state=open&labels=drift&per_page=100", None):
         opened.setdefault(issue["title"], issue)
+    for title in opened:                # a thing nobody remembers any more, of a row that was looked at
+        row, _, thing = title.removeprefix("Drift: ").partition(": ")
+        if thing and row in found and not any(f.state == "unreachable" for f in found[row]):
+            found = {f"{row}: {thing}": [], **found}
     for name, findings in found.items():
         title, issue = f"Drift: {name}", opened.get(f"Drift: {name}")
         row = known.get(name)
@@ -620,7 +628,7 @@ def issues(found, known, now, ask, say=print):
         what = [f.what for f in findings if f.how == "person" or f.state == "unreachable"]
         lines = "\n".join(re.sub(r"[`\x00-\x1f\x7f]", " ", w)[:300] for w in what[:50])
         more = f"\n\nAnd {len(what) - 50} more." if len(what) > 50 else ""
-        body = f"Since {time.strftime('%Y-%m-%d %H:%M', time.gmtime(row['since']))} UTC. `tools/drift.py` found what it cannot or may not repair:\n\n```text\n{lines}\n```{more}\n\n{WHOSE.get(name, '')}".rstrip() + "\n"
+        body = f"Since {time.strftime('%Y-%m-%d %H:%M', time.gmtime(row['since']))} UTC. `tools/drift.py` found what it cannot or may not repair:\n\n```text\n{lines}\n```{more}\n\n{WHOSE.get(name.partition(': ')[0], '')}".rstrip() + "\n"
         if not issue:
             ask("POST", "issues", {"title": title, "body": body, "labels": ["drift"]})
             say(f"opened: {title}")
@@ -732,6 +740,7 @@ def main(words=None, at=None, ask=to_github):
             for name, why in failed.items():
                 found[name].append(Found("changed", f"could not be repaired: {why}", "person"))
             found, once = confirmed(found, known)
+            found = apart(found, known)
             known = remember(known, found, now)
             issues(found, known, now, ask)
             known[ONCE] = once

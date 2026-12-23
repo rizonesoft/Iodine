@@ -6,6 +6,7 @@
 The SDK keeps site/family.json, what each repository takes from another, and tools/family_sync.py, which compares it.
 Both are taken from its newest commit and run in a process of their own, without any token.
 """
+import contextlib
 import json
 import os
 import re
@@ -38,14 +39,27 @@ print(json.dumps({"rows": said, "members": kin.data["members"]}))
 
 def bare(environment):
     """What a foreign program may know of this one: where the programs are, and nothing that opens a door."""
-    return {k: v for k, v in environment.items() if k in ("PATH", "LANG", "LC_ALL", "TMPDIR", "SSL_CERT_FILE", "SSL_CERT_DIR")}
+    return {k: v for k, v in environment.items() if k in ("PATH", "LANG", "LC_ALL", "SSL_CERT_FILE", "SSL_CERT_DIR")}
+
+
+@contextlib.contextmanager
+def told_to_end():
+    """Somebody who ends this program ends it by the way that cleans up: the default leaves at once, and leaves all behind."""
+    def leave(number, _):
+        raise SystemExit(128 + number)
+    before = {number: signal.signal(number, leave) for number in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        yield
+    finally:
+        for number, old in before.items():
+            signal.signal(number, old)
 
 
 def finished(command, home, patience):
-    """What a command prints. When its time is over, everything it started ends with it."""
+    """What a command prints. Whatever ends it ends everything it started, and all it writes stands in home."""
     with open(home / "said", "w+b") as out, open(home / "wrong", "w+b") as errors:
         try:
-            going = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=errors, env={**bare(os.environ), "HOME": str(home), "GIT_TERMINAL_PROMPT": "0"}, start_new_session=True)
+            going = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=errors, env={**bare(os.environ), "HOME": str(home), "TMPDIR": str(home), "GIT_TERMINAL_PROMPT": "0"}, cwd=home, start_new_session=True)
         except OSError as error:
             raise Unreached(f"{command[0]}: {error}") from None
         try:
@@ -85,7 +99,7 @@ def shaped(said):
 def ask(url=f"https://github.com/{SDK}.git", own=None, patience=PATIENCE):
     """([[row, word, more]], members) of the newest list, or of one in a file."""
     try:
-        with tempfile.TemporaryDirectory(prefix="family-", ignore_cleanup_errors=True) as place:
+        with told_to_end(), tempfile.TemporaryDirectory(prefix="family-", ignore_cleanup_errors=True) as place:
             place = Path(place)
             sdk = place / "sdk"
             finished(["git", "clone", "--quiet", "--depth", "1", "--filter=blob:none", "--sparse", "--branch", "main", url, str(sdk)], place, patience)

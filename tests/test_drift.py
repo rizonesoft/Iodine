@@ -29,7 +29,14 @@ import website
 from sync import Refused, Unreached, blob
 
 COMMIT = "b" * 40
-ROWS = [{"kind": k, "owner": o, "consumer": "Iodine", "to": t, **({"from": f} if f else {})} for k, o, f, t in sorted(drift.relations(), key=str)]
+# Said here a second time, as the SDK's list has them: a wrong path in the tools is found.
+ROWS = [{"kind": "copy", "owner": owner, "from": f"{there}/{source}", "consumer": "Iodine", "to": f"{here}/{to}"} for owner, there, here, files in (
+    ("ImpossibleSDK", "icons", "symbols", [(n, n) for n in ("regular", "filled", "accent", "more/regular", "more/filled", "more/accent", "index.json", "manifest.json", "legacy-aliases.json")]),
+    ("ImpossibleBrand", "identity/programs/iodine", "identity", [(n, n) for n in ("banner-dark.png", "banner-light.png", "social-preview.png", "icon.ico")]
+     + [("png/icon-256.png", "icon-256.png"), ("png/icon-64.png", "icon-64.png"), ("icon/icon.svg", "icon.svg"), ("icon/icon-small.svg", "icon-small.svg")])) for source, to in files]
+ROWS += [{"kind": "made", "owner": "Iodine", "from": "tools/readme.py", "consumer": "Iodine", "to": "README.md"},
+         {"kind": "live", "owner": "Iodine", "consumer": "Iodine", "to": "https://iodine.impossibleos.co/"},
+         {"kind": "docs", "owner": "Iodine", "consumer": "Iodine", "to": "docs/use.md"}]
 MEMBERS = [{"name": m["name"], "short": m["short"], "kind": "family", "site": m["address"], "repository": f"https://github.com/{m['repository']}"} for m in readme.family(ROOT)]
 MEMBERS += [{"name": "Impossible Iodine", "short": "Iodine", "kind": "family", "site": "https://iodine.impossibleos.co/", "repository": "https://github.com/rizonesoft/Iodine"},
             {"name": "Sudoku", "short": "Sudoku", "kind": "program", "site": None, "repository": "https://github.com/rizonesoft/Sudoku"}]

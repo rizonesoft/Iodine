@@ -5,13 +5,15 @@ import io
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from sdk import git
+from sdk import ROOT, git
 from test_drift import MEMBERS, ROWS, Whole
 import drift
 import family
@@ -65,6 +67,12 @@ class Asked(unittest.TestCase):
         self.assertNotIn("t0ken", rows[0][2])
         self.assertNotEqual(str(Path.home()), json.loads(rows[0][2])["HOME"])
 
+    def test_what_it_leaves_behind_goes_with_its_folder(self):
+        rows, _ = self.ask("import tempfile; return 'behind', json.dumps([tempfile.mkdtemp(), os.getcwd()])")
+        for place in json.loads(rows[0][2]):
+            self.assertIn("/family-", place)
+            self.assertFalse(Path(place).exists())
+
     def test_what_is_no_answer_is_never_one(self):
         for judge, words in (("sys.stderr.write('broken'); sys.stderr.flush(); os._exit(1)", "broken"), ("return 'fine', ''", "another shape"), ("return 'in step', 3", "another shape"),
                              ("return 'in step', 'x' * (1 << 20)", "too long"), ("os.write(1, b'{\"rows\"'); os._exit(0)", "the list of the family")):
@@ -87,6 +95,26 @@ class Asked(unittest.TestCase):
         with self.assertRaisesRegex(Unreached, "within 2 seconds"):
             self.ask(f"open({str(mark)!r}, 'a').write(str(subprocess.Popen(['sleep', '60']).pid) + '\\n'); time.sleep(60)", patience=2)
         self.assertLess(time.monotonic() - begun, 30)
+        self.gone(mark)
+
+    def test_who_ends_this_program_ends_all_of_it(self):
+        self.ask()          # the SDK stands, and its tool is written anew below
+        mark, temp = self.temp / "child", self.temp / "temp"
+        temp.mkdir()
+        (self.sdk / "tools/family_sync.py").write_text(TOOL % f"open({str(mark)!r}, 'a').write(str(subprocess.Popen(['sleep', '60']).pid) + '\\n'); time.sleep(60)")
+        git(self.sdk, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-a", "-m", "x")
+        going = subprocess.Popen([sys.executable, "-c", f"import family; family.ask({str(self.sdk)!r})"], env={**os.environ, "PYTHONPATH": str(ROOT / "tools"), "TMPDIR": str(temp)}, stderr=subprocess.DEVNULL)
+        self.addCleanup(going.kill)
+        for _ in range(300):
+            if mark.exists() and mark.read_text().endswith("\n"):
+                break
+            time.sleep(0.1)
+        going.terminate()
+        self.assertEqual(143, going.wait(30))
+        self.gone(mark)
+        self.assertEqual([], list(temp.iterdir()))
+
+    def gone(self, mark):
         children = mark.read_text().split()
         self.assertTrue(children)
         for pid in children:
@@ -133,7 +161,9 @@ class Compared(Whole):
             self.assertIn(f"has no row for {to}", missing.what)
             (twice,) = self.look(lambda rows, _: rows.append(rows[at]))
             self.assertIn(f"has 2 rows for {to}", twice.what)
-            self.assertEqual({"person"}, {f.how for f in (gone, other, missing, twice)})
+            weaker, missing = sorted(self.look(lambda rows, _: rows[at][0].update(part=True)), key=lambda f: "no row" in f.what)
+            self.assertIn("part: true", weaker.what)
+            self.assertEqual({"person"}, {f.how for f in (gone, other, missing, twice, weaker)})
         (more,) = self.look(lambda rows, _: rows.append([{"kind": "copy", "owner": "ImpossibleBrand", "consumer": "Iodine", "from": "a.png", "to": "b.png"}, "in step", ""]))
         self.assertIn("nothing here does: b.png", more.what)
         self.assertEqual(20, len(self.look(lambda rows, _: rows.clear())))
@@ -161,52 +191,68 @@ class Compared(Whole):
                 drift.main(["--repair"], self.at)
             self.assertIn(f"publish={asked}\n", out.read_text())
 
-    def test_each_place_is_remembered_for_itself(self):
-        """Runs on new machines: only the file of the memory comes with them."""
+    def runs(self):
+        """(issues by title, run): each run is on a new machine, and only the file of the memory comes with it."""
         opened, known = {}, {}
 
         def ask(method, path, data):
             if method == "GET":
-                return [{"title": t, "number": 1, "body": b} for t, b in opened.items()]
-            if data.get("state") == "closed":
-                opened.clear()
+                return [{"title": t, "number": n, "body": b} for n, (t, b) in enumerate(opened.items())]
+            if path == "issues":
+                self.assertNotIn(data["title"], opened)
+                opened[data["title"]] = data["body"]
+            elif data.get("state") == "closed":
+                del opened[list(opened)[int(path.split("/")[1])]]
             elif not path.endswith("comments"):
-                opened["Drift: family"] = data["body"]
+                opened[list(opened)[int(path.split("/")[1])]] = data["body"]
 
-        def run(hour, **words):
+        def run(hour, forget=False, silent=False, **words):
             nonlocal known
-            known = json.loads(json.dumps(known))
+            known = {} if forget else json.loads(json.dumps(known))
             rows = [[r, *words.get(re.sub(r"\W", "_", r["to"]), ("in step", ""))] for r in ROWS]
             self.at.kin = lambda: (rows, MEMBERS)
-            found, once = drift.confirmed({"family": drift.of_family(self.at)}, known)
+            found = {"family": [drift.Found("unreachable", "no answer")] if silent else drift.of_family(self.at)}
+            found, once = drift.confirmed(found, known)
+            found = drift.apart(found, known)
             known = drift.remember(known, found, hour * 3600)
             drift.issues(found, known, hour * 3600, ask, lambda _: None)
             known[drift.ONCE] = once
+        return opened, run
 
+    def test_a_difference_has_to_be_there_twice_and_is_told_of_its_own_place(self):
+        opened, run = self.runs()
         a, b = "symbols_regular", "identity_icon_ico"
         run(0, **{a: ("changed", "one")})
         run(6, **{b: ("changed", "one")})             # another place: neither was seen twice in a row
         self.assertEqual({}, opened)
-        run(12, **{b: ("missing", "two, in other words")})
-        self.assertIn("identity/icon.ico is missing", opened["Drift: family"])
-        run(18, **{b: ("changed", "three")})
-        self.assertIn("(three)", opened["Drift: family"])
-        run(24)
+        run(12, **{b: ("missing", "in other words")})
+        self.assertEqual(["Drift: family: identity/icon.ico"], list(opened))
+        run(18, **{b: ("changed", "`three`")})
+        self.assertIn("( three )", opened["Drift: family: identity/icon.ico"])
+        self.assertIn("tools/family.py", opened["Drift: family: identity/icon.ico"])
+        run(24, silent=True)                         # nobody looked: the fault still stands
+        run(30, **{b: ("unreachable", "")})
+        self.assertIn("( three )", opened["Drift: family: identity/icon.ico"])
+        run(36)
         self.assertEqual({}, opened)
-        run(30, **{a: ("unreachable", "")})
-        run(42, **{a: ("unreachable", ""), b: ("unreachable", "")})
-        run(54, **{b: ("unreachable", "")})           # the first answered: a day has not passed for the second
-        run(60, **{b: ("unreachable", "")})
-        self.assertEqual({}, opened)
-        run(66, **{b: ("unreachable", "")})
-        self.assertIn("identity/icon.ico is unreachable", opened["Drift: family"])
-        self.assertIn("Since 1970-01-02 18:00", opened["Drift: family"])
 
-    def test_silence_of_the_whole_list_does_not_forget_a_place(self):
-        one, all_of = drift.Found("unreachable", "a is unreachable", "", "a"), drift.Found("unreachable", "no answer")
-        known = drift.remember({}, {"family": [one]}, 0)
-        known = drift.remember(known, {"family": [all_of]}, 10)
-        self.assertEqual(0, drift.remember(known, {"family": [one]}, 20)["family"]["since"])
+    def test_silence_counts_its_day_for_each_place_and_ends_for_each(self):
+        opened, run = self.runs()
+        a, b, silent = "symbols_regular", "identity_icon_ico", ("unreachable", "")
+        run(0, **{a: silent})
+        run(18, **{a: silent, b: silent})
+        run(24, **{a: silent, b: silent})
+        self.assertEqual(["Drift: family: symbols/regular"], list(opened))
+        run(30, **{b: silent})
+        self.assertEqual({}, opened)
+        run(36, silent=True)                         # the whole list is silent, and so is each place in it
+        run(42, **{b: silent})
+        self.assertEqual(["Drift: family: identity/icon.ico"], list(opened))
+        self.assertIn("Since 1970-01-01 18:00", opened["Drift: family: identity/icon.ico"])
+        run(48, forget=True, silent=True)
+        self.assertEqual(1, len(opened))
+        run(54, forget=True)                         # a lost memory does not keep an issue open
+        self.assertEqual({}, opened)
 
     def test_the_first_line_of_a_guide(self):
         guide, name = self.home / "docs/use.md", "docs/use.md"
@@ -214,11 +260,12 @@ class Compared(Whole):
         body, day = good.split("\n", 1)[1], re.search(r"reviewed=(\S+)", good)[1]
         now = lambda: [f.what for f in drift.guides(self.at) if words in f.what]
         self.assertEqual([], now())
-        for bad in (body, "\n" + good, good.replace(day, "2020-01-01", 1), good.replace("site/export.js", "site/other.js", 1)):
+        for bad in (body, "\n" + good, good.replace(day, "2020-01-01", 1), good.replace("site/export.js", "site/other.js", 1), good + good.split("\n")[0] + "\n", good.replace(" -->\n", " -->\r\n", 1)):
             guide.write_text(bad)
             self.assertEqual(1, len(now()), bad[:90])
             drift.read(self.home, name)
             self.assertEqual([], now())
+            self.assertEqual(1, guide.read_text().count("<!-- page: "))
         guide.write_text(body)
         drift.read(self.home, name)
         self.assertEqual(body, guide.read_text().split("\n", 1)[1])
@@ -226,7 +273,11 @@ class Compared(Whole):
         self.assertNotIn("<!-- page:", (self.home / "CONTRIBUTING.md").read_text())
 
     def test_a_second_reading_on_one_day_changes_the_line_and_one_cut_off_is_seen(self):
+        clock = mock.patch.object(drift.time, "strftime", lambda *_: "2026-12-24")
+        clock.start()
+        self.addCleanup(clock.stop)
         guide = self.home / "docs/use.md"
+        drift.read(self.home, "docs/use.md")
         before = guide.read_text()
         (self.home / "site/export.js").write_text("// other\n")
         real, moved = Path.replace, []
@@ -243,6 +294,7 @@ class Compared(Whole):
         self.assertFalse([f for f in drift.guides(self.at) if f.what.startswith("docs/use.md")])
         first, second = (t.split("\n", 1) for t in (before, guide.read_text()))
         self.assertNotEqual(first[0], second[0])
+        self.assertTrue("reviewed=2026-12-24 " in first[0] and "reviewed=2026-12-24 " in second[0])
         self.assertEqual(first[1], second[1])
 
 
