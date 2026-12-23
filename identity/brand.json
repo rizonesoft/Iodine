@@ -1,14 +1,14 @@
 {
  "repository": "rizonesoft/ImpossibleBrand",
  "path": "identity/programs/iodine",
- "commit": "56f92653eeea5dfea6bc304ca1e73db1418d3d8c",
+ "commit": "74420225f5a580e91412c47cd288c8ae827f2911",
  "files": {
   "banner-dark.png": "cb20807528184d3b66402f15a85f212b5f1a03b737062a23f0b94e7de85f70cc",
   "banner-light.png": "714f5f57e218e6411a2a7c3a09fdb4b60a939fff33aa9d90a3176789c3250570",
   "icon-256.png": "e1a6a8edbda073630b04923d90956719fbb3e18ae795a7fc4baaae61a396b259",
   "icon-64.png": "17df5ef60a8bcbe0525bd0beca1575f2e7200726696b78e984558797735c399d",
   "icon-small.svg": "f73d4a17df449d1049bf84d0b98f36b0e72a36620abd7a46ff63fe6d9ca3e129",
-  "icon.ico": "c6d82619150e557e89971714e0b8822fc6f56775a08b648aafeee88313d8766f",
+  "icon.ico": "8917ede85db778a616f2da4ec72965a41b5eccc4504972b61e3ae8fd218dc7f1",
   "icon.svg": "f2b7c45f681d004467ea05499e3a8f047ff95b165b40ae60c0b85bbd512a7db0",
   "social-preview.png": "8a8ab0e3434e8b20ff3f98573c61ff79cceada48fa467c0ca92691250ab1b295"
  }
