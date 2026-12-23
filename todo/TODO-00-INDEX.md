@@ -2,8 +2,8 @@
 
 ## Active TODOs
 
-None.
+- [TODO-01 -- Iodine](01-symbols/TODO-01-iodine.md)
 
 ## Completed TODOs
 
-- [TODO-01 -- Iodine](01-symbols/TODO-01-iodine.md), 2026-12-23
+None.
