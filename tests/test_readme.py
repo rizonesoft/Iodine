@@ -299,8 +299,8 @@ class Family(unittest.TestCase):
                 ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: https://elsewhere.example/\r\nContent-Length: 0\r\n\r\n")
             elif path == "/round":
                 ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: /round\r\nContent-Length: 0\r\n\r\n")
-            elif path == "/slowly":                   # each step in time, and all of them not
-                time.sleep(1.3)
+            elif path == "/slowly":                   # four steps in time, and all of them not
+                time.sleep(.9)
                 ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: /slowly\r\nContent-Length: 0\r\n\r\n")
             elif path == "/cut":
                 ask.sendall(ok + b"Content-Length: 100\r\n\r\nshort")
