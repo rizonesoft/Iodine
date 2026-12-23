@@ -445,21 +445,32 @@ What is true on 2026-12-23: the list has 18 rows for Iodine (nine of symbols, ei
 **Surface:** no
 **Threat model:** platforms: Python 3.13 on GitHub's Ubuntu and on WSL; the SDK's tool runs in its own checkout. Concurrent writers: none new, publications wait for each other in the group `pages`, and the drift run and the sync in the group `sync`. Hostile or special files: none new, the names in `site.json` are those of the build. Input: the answer of the SDK's tool is foreign and keeps the shape check of §7. The website is never read by the look at the family list from this computer.
 
+**Corrected 2026-12-23, after the plan review of 20:39 UTC; where these differ from the lines above, these hold:**
+
+- **The SDK's own look is the proof**, not only our list. Away from GitHub it asks for the first page, `site.json` and the page for what is not there, so it may be run by hand once, before the row is asked for. On GitHub it reads 500 files, and its word stands in <https://sdk.impossibleos.co/family-status.json>.
+- **A row without `record`, `names` and `from` never gets here**: the SDK refuses the whole list, which is "unreachable" as §7 says. What is compared is a row the SDK allows and that differs.
+- **A row that differs gives two findings and one issue**: the row that is missing and the one that is too many, both under the address of the website, as for every other kind.
+- **The live list is compared as a whole** with that of a build of the same commit: names and digests. An answer that is not 200, is cut off or is no JSON is no proof.
+- **A row is asked for with a message**, not a pull request, so the words of the issue in `WHOSE` of `tools/drift.py` change.
+
 **Build order:**
 
 1. `site.json` lists every file. Done when: no link of a page leads outside the list.
 2. The older website and the row are held by tests. Done when: each test fails with its behaviour taken away.
-3. Published, and the row asked for. Done when: the live `site.json` names the pushed commit and every file, and the SDK has the request.
+3. Published, looked at by the SDK's tool, and the row asked for. Done when: the SDK's page says "in part" for the website of Iodine.
 
 - [ ] List every file but itself in `site.json`, in `tools/website.py`, `svg/` too. Done when: a test finds exactly the names of the build with the digest of each, and every `href` of every built page that leads to the website itself is found in that list. Source: `live` in `tools/family_sync.py` of the SDK. Cheaper substitute: the two drawings the SDK named.
 - [ ] Test in `tests/test_drift.py` that `website` asks for a publication when the live copy is of an older commit. Done when: a live copy built from another commit gives `index.html` and `site.json` with "publish" and nothing else, and the same commit gives nothing. Cheaper substitute: a test of one changed file, which stands there already.
-- [ ] Expect the row in `relations` of `tools/drift.py`. Done when: the row above, "not looked at", gives no finding, and a list without it, without `record`, or with other `turns` each gives one by the address of the website. Cheaper substitute: leaving the row out of the comparison.
+- [ ] Expect the row in `relations` of `tools/drift.py`. Done when: the row above, "not looked at", gives no finding, a list without it gives one, and one with other `turns` or with `names` for `record` gives two, all under the address of the website. Cheaper substitute: leaving the row out of the comparison.
+- [ ] Bring the shared rows of `tests/test_drift.py` and `tests/test_family.py` to 20, with the website "not looked at". Done when: both files pass, and each case that has to fail still does. Cheaper substitute: a list of its own for the new test.
+- [ ] Say in `WHOSE` of `tools/drift.py` that a row is asked for with `helio ask impossible/apps`. Done when: a test reads it in the issue of a website whose row is missing, beside the exact row. Cheaper substitute: none, it is one sentence.
 - [ ] Correct what `tools/family.py` says of the website: it is held on GitHub, by the SDK in turns and by `tools/live.py` whole. Done when: its first text no longer says that the SDK reads every file, and `python3 tools/family.py <list with the row>` names 20 rows, 19 "in step" and the website "not looked at". Cheaper substitute: none, it is one sentence.
-- [ ] Publish and look at `site.json` on the website with one question. Done when: it names the pushed commit and as many files as `data/files.json` less one. Cheaper substitute: trusting the green run.
-- [ ] Ask Impossible SDK for the row with `helio ask impossible/apps`, naming the commit, and finish its request. Done when: both stand in the run file, and `python3 tools/family.py` on the SDK's own main names the row; until the SDK has added it, the check `family` of `tools/drift.py` tells of it by name at every run. Cheaper substitute: an answer without the exact row.
+- [ ] Publish and compare the live `site.json` with that of a build of the pushed commit. Done when: commit, names and digests are equal as a whole. Cheaper substitute: the number of files and one digest.
+- [ ] Run `live` of `tools/family_sync.py` of the SDK once with the row. Done when: it says "in part" and names no file and no link. Cheaper substitute: reading its code.
+- [ ] Ask Impossible SDK for the row with `helio ask impossible/apps`, naming the commit, and finish its request. Done when: the list of its main has the row with all six fields, `of_family` of `tools/drift.py` finds nothing about the website there, and `family-status.json` of the SDK says "in part" for it. Cheaper substitute: an answer without the exact row.
 - [ ] Commit: `family: site.json names every file, and the website has its row in the SDK's list`
 
-**Test checkpoint:** `python3 -m unittest discover -s tests` exits 0 on GitHub; `python3 tools/family.py <list>` names 20 rows, 19 in step; and the live `site.json` has a digest for `svg/accent/ActionCenter.20.svg`.
+**Test checkpoint:** `python3 -m unittest discover -s tests` exits 0 on GitHub; `python3 tools/family.py` names 20 rows of the SDK's main, 19 in step; and <https://sdk.impossibleos.co/family-status.json> says "in part" for <https://iodine.impossibleos.co/>.
 
 ## Verification
 
