@@ -879,7 +879,7 @@ async function one([n, name, check]) {
   await Promise.all(made.map(c => c.close().catch(() => 0)));
 }
 const left = [...work];
-/* Two at a time: others work on this computer too. */
+/* Two at a time, as others work on this computer too; a machine of GitHub works for this alone. */
 await Promise.all(Array.from({length: process.env.CI ? 4 : 2}, async () => { while (left.length) await one(left.shift()); }));
 await Promise.all(Object.values(launched).map(b => b.close()));
 site.close();

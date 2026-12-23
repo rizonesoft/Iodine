@@ -307,6 +307,7 @@ The operator wants tests of speed and of low resource use in every repository of
 - Memory is the used heap after the browser's collector has run twice, taken after a first round of the same work, so that what is kept once is not counted as growth.
 - The time of a build is told and has a wide limit, because GitHub's machines differ; its highest memory and its size are exact. Two builds in a row are not made for this.
 - Room for 5,000 symbols: the site of today has 2,549. What grows with the number of symbols is measured with the present ones, and its limit is the measured value times two, rounded up; what does not grow gets a quarter more.
+- After the round of 2026-12-23: the size and the number of files of the website are counted for each symbol, with a quarter more as room, so that a file made twice is not hidden by the room for 5,000 symbols. Memory and the time of a ZIP keep the rule above.
 - A planted fault is a changed copy of the built site or a slower page, in `tests/test_limits.py`, small enough to run in the queue. That a failing check stops the publication follows from the order of the steps in `pages.yml` and is tested on that file; no trial branch is needed.
 - After the plan review of 2026-12-22, these are settled:
   - **The report of a build** is written whole after the website took its place, and names its batch. A report that is missing, not whole or of another batch is refused.

@@ -26,12 +26,13 @@ const note = (name, value) => { assert.ok(!measured.has(name), `${name} measured
 const files = readdirSync(folder, {recursive: true, withFileTypes: true}).filter(f => f.isFile()).map(f => statSync(join(f.parentPath, f.name)).size);
 const build = JSON.parse(readFileSync(report, 'utf8')), batch = JSON.parse(readFileSync(join(folder, 'data/symbols.json'), 'utf8')).batch;
 assert.deepEqual([build.batch, build.files, build.bytes], [batch, files.length, files.reduce((a, b) => a + b)], `${report} tells of another build: build again with --measure`);
+assert.ok(build.ms > 0 && build.memory > 0, `${report} lacks a measurement`);
 note('a build', build.ms);
 note('most memory of a build', build.memory / MB);
-note('size of the website', build.bytes / MB);
-note('files of the website', build.files);
+note('size of the website for each symbol', build.bytes / 1024 / symbols.length);
+note('files of the website for each symbol', build.files / symbols.length);
 
-const parts = {}, site = await serve(folder), browser = await chromium.launch();
+const parts = Object.create(null), site = await serve(folder), browser = await chromium.launch();
 
 /* A page whose every answer is counted. A failed one, one from elsewhere and an error in the page end the run. */
 async function open(path, {view = DESKTOP, slow = false, before} = {}) {
@@ -39,12 +40,13 @@ async function open(path, {view = DESKTOP, slow = false, before} = {}) {
   page.setDefaultTimeout(60000);
   const faults = [], asked = new Map();
   page.on('pageerror', e => faults.push(e.message));
-  line.on('Network.requestWillBeSent', ({requestId, request}) => {
+  line.on('Network.requestWillBeSent', ({requestId, request, timestamp, wallTime}) => {
     if (/^(data|blob):/.test(request.url)) return;
     if (!request.url.startsWith(site.address + '/')) faults.push(`asks elsewhere: ${request.url}`);
-    asked.set(requestId, {url: request.url, bytes: 0});
+    asked.set(requestId, {url: request.url, bytes: 0, from: timestamp, wall: wallTime, parts: []});
   });
   line.on('Network.responseReceived', ({requestId, response}) => { if (asked.has(requestId) && response.status >= 400) faults.push(`${response.status}: ${response.url}`); });
+  line.on('Network.dataReceived', ({requestId, timestamp, encodedDataLength}) => asked.get(requestId)?.parts.push([timestamp, encodedDataLength]));
   line.on('Network.loadingFinished', ({requestId, encodedDataLength, timestamp}) => { if (asked.has(requestId)) Object.assign(asked.get(requestId), {bytes: encodedDataLength, done: timestamp}); });
   line.on('Network.loadingFailed', ({requestId, errorText}) => { if (asked.has(requestId)) faults.push(`${errorText}: ${asked.get(requestId).url}`); });
   await line.send('Network.enable');
@@ -55,7 +57,7 @@ async function open(path, {view = DESKTOP, slow = false, before} = {}) {
   await page.addInitScript(() => {
     const look = () => {
       const there = [...document.querySelectorAll('#grid .cell svg')].filter(c => c.childElementCount && c.getBoundingClientRect().top < innerHeight && c.checkVisibility()).length;
-      requestAnimationFrame(there > 20 ? now => { window.symbolsAt = now; window.symbolsThere = there; } : look);
+      requestAnimationFrame(there > (innerWidth > 800 ? 50 : 20) ? now => { window.symbolsAt = now; window.symbolsThere = there; } : look);
     };
     requestAnimationFrame(look);
   });
@@ -76,14 +78,15 @@ parts.weight = async () => {
   for (const view of [DESKTOP, PHONE]) {
     const {page, asked, end} = await open('/', {view, slow: true});
     await page.waitForFunction(() => window.symbolsAt);
-    const [at, began] = await page.evaluate(() => [window.symbolsAt, performance.timing.navigationStart]);
+    const [at, began] = await page.evaluate(() => [window.symbolsAt, performance.timeOrigin]);
     note(`first symbols${view === PHONE ? ' on a phone' : ''}`, at);
     await ready(page); await quiet(page);
     if (view === DESKTOP) {
-      const own = await page.evaluate(() => performance.getEntriesByType('resource').concat(performance.getEntriesByType('navigation')).map(e => [e.name, e.responseEnd]));
-      const early = own.filter(([, until]) => until <= at).map(([url]) => url);
-      assert.ok(began && early.includes(site.address + '/'), 'the page itself came first');
-      weigh('to the first symbols', [...asked.values()].filter(a => early.includes(a.url)));
+      /* Everything asked for by then counts, with as much of it as had come. */
+      const all = [...asked.values()], until = all[0].from + (began + at) / 1000 - all[0].wall, early = all.filter(a => a.from <= until);
+      assert.equal(all[0].url, site.address + '/');
+      note('bytes to the first symbols', early.flatMap(a => a.parts).filter(([when]) => when <= until).reduce((sum, [, n]) => sum + n, 0) / 1024);
+      note('requests to the first symbols', early.length);
     }
     await end();
   }
@@ -98,15 +101,15 @@ parts.weight = async () => {
 };
 
 const shown = () => [document.querySelector('#count').textContent, ...[...document.querySelectorAll('#grid .cell')]
-  .filter(c => { const box = c.getBoundingClientRect(); return box.top < innerHeight && box.bottom > 0 && c.querySelector('svg').childElementCount; }).slice(0, 12).map(c => c.getAttribute('aria-label'))].join('|');
+  .filter(c => { const box = c.getBoundingClientRect(); return box.top < innerHeight && box.bottom > 0 && c.querySelector('svg').childElementCount && c.querySelector('svg').checkVisibility({opacityProperty: true, visibilityProperty: true}); }).slice(0, 12).map(c => c.getAttribute('aria-label'))].join('|');
 const settled = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 /* From a key to the grid that answers it: the expected symbols, drawn and to be seen, not only their number. */
 parts.keys = async () => {
   for (const view of [DESKTOP, PHONE]) {
-    const {page, end} = await open('/', {view});
+    const {page, end} = await open('/', {view, slow: view === PHONE});
     await ready(page); await quiet(page);
-    await page.addScriptTag({content: `window.shown = ${shown}; addEventListener('keydown', e => { const from = e.timeStamp; window.took = null;
-      const look = () => requestAnimationFrame(() => { if (window.shown() === window.want) window.took = performance.now() - from; else look(); }); look(); }, true);`});
+    await page.addScriptTag({content: `window.shown = ${shown}; addEventListener('keydown', e => { if (e.key.length > 1) return; const from = e.timeStamp; window.took = null;
+      const look = () => requestAnimationFrame(() => { if (document.querySelector('#q').value === window.text && window.shown() === window.want) window.took = performance.now() - from; else look(); }); look(); }, true);`});
     const times = [];
     for (const [text, name] of searches) {
       await page.fill('#q', text); await settled(page);
@@ -114,14 +117,14 @@ parts.keys = async () => {
       assert.ok(want.split('|').includes(name), `${text} does not show ${name}: ${want}`);
       for (let n = 0; n < (view === PHONE ? 2 : 5); n++) {
         await page.fill('#q', text.slice(0, -1)); await settled(page);
-        if (await page.evaluate(want => { window.want = want; return window.shown() === want; }, want)) break;      /* this key changes nothing */
+        await page.evaluate(([want, text]) => Object.assign(window, {want, text}), [want, text]);
         await page.locator('#q').press('End'); await settled(page);
         await page.keyboard.type(text.at(-1));
         await page.waitForFunction(() => window.took);
         times.push([await page.evaluate(() => window.took), text]);
       }
     }
-    assert.ok(new Set(times.map(t => t[1])).size >= 10, 'too few keys change the grid');
+    assert.equal(times.length, searches.length * (view === PHONE ? 2 : 5));
     if (process.env.LIMITS_TIMES) console.log(times.map(([ms, text]) => `${text} ${Math.round(ms)}`).join(", "));
     const [most, text] = times.sort((a, b) => b[0] - a[0])[0];
     console.log(`the slowest of ${times.length} keys${view === PHONE ? ' on a phone' : ''} ended "${text}"`);

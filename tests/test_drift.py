@@ -189,6 +189,9 @@ class Check(Whole):
                 self.assertEqual(("unreachable", how), (found.state, found.how))
                 self.assertIn("not looked at", found.what)
 
+    def test_every_drift_of_a_row_is_named(self):
+        self.assertEqual(["website: changed", *[f"  file {n}" for n in range(50)]], drift.told({"website": [drift.Found("changed", f"file {n}") for n in range(50)]}).splitlines())
+
     def test_a_look_at_the_forms_that_was_cut_short_is_told(self):
         want = sum(len(r["styles"]) for r in json.loads((self.home / "symbols/index.json").read_text()))
         self.at.forms, fault = self.temp / "forms.jsonl", json.dumps({"symbol": "Save", "form": "png", "what": "wrong"})
@@ -562,6 +565,9 @@ class Website(Small):
         *found, _ = every()
         self.assertEqual({"Save"}, {f["symbol"] for f in found})
         self.assertEqual({"svg", "html", "data", "react", "vue", "svelte", "c", "character", "css", "xaml", "win32"}, {f["form"] for f in found})
+        self.make()         # the next build, as every run of drift.yml makes one
+        self.assertEqual(["looked"], [*every()[-1]])
+        self.assertEqual(1, len(every()))
 
     def test_a_form_that_keeps_the_shapes_and_loses_the_drawing_is_found(self):
         """A line that is gone, another colour, a mask that leads nowhere, another size, a shape out of its group."""
@@ -607,14 +613,21 @@ class Website(Small):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        at = drift.At(self.root, self.out)
+        looked = self.root / "forms.jsonl"
+        looked.write_text(json.dumps({"looked": sum(len(r["styles"]) for r in json.loads((self.root / "symbols/index.json").read_text()))}))
+        at = drift.At(self.root, self.out, looked)
         at.home = f"http://127.0.0.1:{server.server_port}/"
         with mock.patch.object(live, "PACE", 5000):
             self.assertEqual([], drift.website(at))
             (copy / "icons/Save/index.html").write_text("old")
             (copy / "svg/regular/Save.svg").unlink()
             self.assertEqual({("changed", f"{live.HOME}icons/Save/index.html: changed", "publish"), ("changed", f"{live.HOME}svg/regular/Save.svg: missing", "publish")}, {tuple(f) for f in drift.website(at)})
-            at.home = "http://127.0.0.1:9/"
+            shutil.copytree(self.out, copy, dirs_exist_ok=True)         # "publish" puts the whole build there again
+            self.assertEqual([], drift.website(at))
+            self.assertEqual([], drift.website(at))
+            at.forms = None
+            self.assertEqual([("unreachable", "")], [(f.state, f.how) for f in drift.website(at)])
+            at.home, at.forms = "http://127.0.0.1:9/", looked
             self.assertEqual(["unreachable"], [f.state for f in drift.website(at)])
 
 

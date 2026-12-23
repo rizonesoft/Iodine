@@ -15,7 +15,7 @@ NAMES = {
     "first symbols", "first symbols on a phone", "a key", "a key on a phone", "a step of scrolling",
     "bytes to the first symbols", "requests to the first symbols", "bytes of the browser", "requests of the browser", "bytes of a symbol's page", "requests of a symbol's page",
     "memory kept by 1,000 searches", "memory kept by 200 opened symbols", "memory kept by 100 exports",
-    "a ZIP of all symbols", "most memory for a ZIP of all symbols", "a build", "most memory of a build", "size of the website", "files of the website",
+    "a ZIP of all symbols", "most memory for a ZIP of all symbols", "a build", "most memory of a build", "size of the website for each symbol", "files of the website for each symbol",
 }
 LIMITS = json.loads((ROOT / "tools/limits.json").read_text())
 
@@ -52,6 +52,18 @@ class Table(unittest.TestCase):
             self.assertEqual([f"{row['name']}: was not measured"], table(LIMITS, left)[1])
         self.assertEqual(["something: has no limit"], table(LIMITS, {**right, "something": 1})[1])
         self.assertEqual(["a key: null is no measurement"], table(LIMITS, {**right, "a key": None})[1])
+
+    def test_a_report_without_a_value_and_a_part_nobody_has_are_refused(self):
+        with tempfile.TemporaryDirectory() as place:
+            place = Path(place)
+            (place / "site/data").mkdir(parents=True)
+            (place / "site/data/symbols.json").write_text('{"batch":"b"}')
+            whole = {"batch": "b", "files": 1, "bytes": 13, "ms": 5, "memory": 5}
+            for report, part, words in (({**whole, "memory": None}, "keys", "lacks a measurement"), ({**whole, "ms": 0}, "keys", "lacks a measurement"), ({**whole, "files": 2}, "keys", "another build"), (whole, "constructor", "no part is called")):
+                (place / "report.json").write_text(json.dumps(report))
+                done = subprocess.run(["node", ROOT / "tools/browser/limits.mjs", place / "site", ROOT / "symbols", "--build", place / "report.json", part], capture_output=True, text=True, timeout=60)
+                self.assertNotEqual(0, done.returncode)
+                self.assertIn(words, done.stderr)
 
     def test_a_wrong_file_of_limits_is_refused(self):
         for change in ({"limit": 0}, {"limit": "50"}, {"unit": ""}, {"why": " "}, {"name": LIMITS[1]["name"]}):
@@ -90,15 +102,15 @@ class Slower(unittest.TestCase):
             self.assertTrue(before in files[path])
             files[path] = files[path].replace(before, text.encode() + before, 1) if before else files[path] + text.encode()
         noise = os.urandom(150000).hex()
-        add("index.html", f"<!--{noise}--><script>{{ const until = performance.now() + 1200; while (performance.now() < until); }}</script>", b"<main")
+        add("index.html", f"<!--{noise}--><script>for (let n = 0; n < 12; n++) new Image().src = '/large.png?' + n; {{ const until = performance.now() + 1200; while (performance.now() < until); }}</script>", b"<main")
         add("icons/Save/index.html", f"<!--{noise}--><img alt=\"\" src=\"/large.png\">", b"</body>") if b"</body>" in files["icons/Save/index.html"] else add("icons/Save/index.html", f"<!--{noise}--><img alt=\"\" src=\"/large.png\">")
         files["large.png"] = os.urandom(300000)
         add("app.js", """
 { const slow = ms => { const until = performance.now() + ms; while (performance.now() < until); }, kept = window.kept = [], keep = () => kept.push(Array.from({length: 3000}, Math.random));
   /* The number is right at once, and the drawings come later: only for keys. */
-  let typed = false;
+  let typed = false; document.head.append(Object.assign(document.createElement('style'), {textContent: '.late svg{visibility:hidden}'}));
   addEventListener('keydown', () => { typed = true; }, true); addEventListener('keyup', () => { typed = false; }, true);
-  new MutationObserver(() => { if (typed) document.querySelectorAll('#grid .cell svg').forEach(s => { const inside = [...s.childNodes]; s.replaceChildren(); setTimeout(() => s.append(...inside), 250); }); }).observe(document.querySelector('#count'), {childList: true});
+  if (document.querySelector('#count')) new MutationObserver(() => { if (typed) { const grid = document.querySelector('#grid'); grid.classList.add('late'); setTimeout(() => grid.classList.remove('late'), 250); } }).observe(document.querySelector('#count'), {childList: true});
   addEventListener('scroll', () => slow(80));
   document.addEventListener('input', e => { if (e.target.id === 'q') keep(); }, true);
   document.addEventListener('click', e => { if (e.target.closest?.('.cell, .take button')) for (let n = 0; n < 9; n++) keep(); }, true);
@@ -107,6 +119,7 @@ class Slower(unittest.TestCase):
         text = files["export.js"].decode()
         self.assertIn("export const pack = (all, commit, licence) => {", text)
         files["export.js"] = text.replace("export const pack = (all, commit, licence) => {", "export const pack = (all, commit, licence) => {\n  globalThis.held = new Uint8Array(6e8).fill(1); { const until = performance.now() + 9000; while (performance.now() < until); }").encode()
+        files |= {"twice/" + name: data for name, data in files.items()}
         batch = json.loads(files["data/symbols.json"])["batch"]
         website.write(files, place / "site")
         report = website.measured(files, batch, 0)
@@ -122,7 +135,7 @@ class Slower(unittest.TestCase):
             return done.returncode, said
         code, said = run()
         over = {line[5:].split(":")[0] for line in said.splitlines() if line.startswith("OVER ")}
-        self.assertEqual((1, NAMES - {"size of the website", "files of the website", "requests to the first symbols"}), (code, over - {"requests to the first symbols"}), said[-4000:])       # how many come first is chance
+        self.assertEqual((1, NAMES), (code, over), said[-4000:])
         (place / "old.json").write_text(json.dumps({**report, "batch": "0" * 12}))
         code, said = run("old.json")
         self.assertEqual(1, code)

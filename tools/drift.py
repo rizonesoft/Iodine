@@ -138,7 +138,7 @@ def website(at):
 def forms(at):
     """What tools/browser/every.mjs found, whose last line tells how much it looked at: fewer is an answer nobody has."""
     if at.forms is None:
-        return []
+        return [Found("unreachable", "the exports were not looked at: no --forms <file> of tools/browser/every.mjs is given")]
     want = sum(len(r["styles"]) for r in parse((at.root / "symbols/index.json").read_bytes(), "index.json"))
     try:
         said = [json.loads(line) for line in at.forms.read_text().splitlines()]
@@ -392,7 +392,7 @@ def told(found):
     out = []
     for name, findings in found.items():
         out.append(f"{name}: {state(findings)}")
-        out += [f"  {f.what}" for f in findings[:20]] + ([f"  and {len(findings) - 20} more"] if len(findings) > 20 else [])
+        out += [f"  {f.what}" for f in findings]
     return "\n".join(out)
 
 
