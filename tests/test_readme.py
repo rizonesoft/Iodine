@@ -264,9 +264,26 @@ class Family(unittest.TestCase):
 
     def test_what_only_looks_like_a_link(self):
         for text in ('<!-- <a href="https://iodine.impossibleos.co/">I</a> -->', '<img src="https://iodine.impossibleos.co/">', '<a href="https://iodine.impossibleos.co.example/">I</a>',
-                     '<a href="http://iodine.impossibleos.co/">I</a>', '<a href="https://github.com/rizonesoft/Iodine2">I</a>', '<a href="https://[">x</a>'):
+                     '<a href="http://iodine.impossibleos.co/">I</a>', '<a href="https://github.com/rizonesoft/Iodine2">I</a>', '<a href="https://[">x</a>',
+                     *(f'<{tag}><p><a href="https://iodine.impossibleos.co/">I</a></{tag}>' for tag in live.Links.INERT)):
             with self.subTest(text):
                 self.assertEqual("no link", self.said("", text)[1])
+
+    def test_a_link_after_an_inert_part_counts(self):
+        self.assertEqual("links here", self.said("", '<template><a href="/x">x</a></template><a href="https://iodine.impossibleos.co/">I</a>')[1])
+
+    def test_a_readme_has_the_same_limits(self):
+        with tempfile.TemporaryDirectory() as place, mock.patch.dict(os.environ, {"PATH": f"{place}:{os.environ['PATH']}"}), mock.patch.object(live, "LONGEST", 2):
+            for script, said in (("printf there", None), ("exec head -c 9000000 /dev/zero", "maximum"), ("exec sleep 30", "timed out"), ("echo no such thing >&2; exit 1", "no such thing")):
+                (Path(place) / "gh").write_text("#!/bin/sh\n" + script)
+                (Path(place) / "gh").chmod(0o755)
+                start = time.monotonic()
+                with self.subTest(script):
+                    if said:
+                        self.assertRaisesRegex(OSError, said, live.rendered, "x/y")
+                    else:
+                        self.assertEqual("there", live.rendered("x/y"))
+                    self.assertLess(time.monotonic() - start, 5)
 
     def test_an_address_that_does_not_answer_is_not_one_without_a_link(self):
         self.assertEqual(["not read: timed out", "no link"], self.said(TimeoutError("timed out"), ""))
@@ -282,6 +299,9 @@ class Family(unittest.TestCase):
                 ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: https://elsewhere.example/\r\nContent-Length: 0\r\n\r\n")
             elif path == "/round":
                 ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: /round\r\nContent-Length: 0\r\n\r\n")
+            elif path == "/slowly":                   # each step in time, and all of them not
+                time.sleep(1.3)
+                ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: /slowly\r\nContent-Length: 0\r\n\r\n")
             elif path == "/cut":
                 ask.sendall(ok + b"Content-Length: 100\r\n\r\nshort")
             elif path in ("/long", "/longer"):       # the size is told, or is not, and comes with a redirect
@@ -296,11 +316,11 @@ class Family(unittest.TestCase):
         home = served(self, answer).rstrip("/")
         self.assertEqual("here", live.read(home + "/on", "http"))
         with mock.patch.object(live, "LONGEST", 3):
-            for path, said in {"/away": "leads to", "/round": "on and on", "/long": "maximum", "/longer": "maximum", "/cut": "", "/slow": "timed out"}.items():
+            for path, said in {"/away": "leads to", "/round": "on and on", "/long": "maximum", "/longer": "maximum", "/cut": "", "/slow": "timed out", "/slowly": "timed out"}.items():
                 start = time.monotonic()
                 with self.subTest(path), self.assertRaisesRegex(OSError, "(?i)" + said):
                     live.read(home + path, "http")
-                self.assertLess(time.monotonic() - start, 8)
+                self.assertLess(time.monotonic() - start, 5)
 
 
 if __name__ == "__main__":

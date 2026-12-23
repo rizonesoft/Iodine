@@ -11,7 +11,6 @@ import http.client
 import re
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -20,7 +19,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from readme import HERE, HOME, ROOT, family
-from sync import Refused, parse, run
+from sync import Refused, parse
 
 MOST, LONGEST = 5_000_000, 20
 PACE, REST = 40, 60      # files a second, and how long to wait when GitHub says it was too many
@@ -107,13 +106,23 @@ def settled(folder, home=HOME, gone=(), wait=0, again=lambda wrong: bool(wrong),
 
 
 class Links(HTMLParser):
+    """The links a reader can follow: what stands in one of INERT is no part of the page."""
+    INERT = ("template", "noscript", "textarea", "title", "iframe")
+
     def __init__(self):
         super().__init__()
-        self.found = set()
+        self.found, self.inert = set(), []
 
     def handle_starttag(self, tag, attrs):
-        if tag == "a" and dict(attrs).get("href"):
+        if tag in self.INERT:
+            self.inert.append(tag)
+        elif tag == "a" and not self.inert and dict(attrs).get("href"):
             self.found.add(dict(attrs)["href"].strip())
+
+    def handle_endtag(self, tag):
+        if tag in self.inert:
+            while self.inert.pop() != tag:
+                pass
 
 
 def ours(address):
@@ -125,19 +134,37 @@ def ours(address):
     return to.scheme == "https" and (to.netloc.lower() == urlsplit(HOME).netloc or to.netloc.lower() == "github.com" and to.path.rstrip("/").lower() == f"/{HERE}".lower())
 
 
+def bounded(end, *command):
+    """What a command answers, kept in memory: at most MOST bytes, and not after `end`. Returns (answer, what it says besides)."""
+    left = end - time.monotonic()
+    if left <= 0:
+        raise OSError("timed out")
+    with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as asked:
+        late = threading.Timer(left, asked.kill)
+        late.start()
+        try:
+            body = asked.stdout.read(MOST + 1)
+            if len(body) > MOST:
+                asked.kill()
+                raise OSError(f"more than the maximum of {MOST} bytes")
+            said = asked.stderr.read(MOST).decode("utf-8", "replace")
+            asked.wait()
+        finally:
+            late.cancel()
+    if asked.returncode:
+        raise OSError("timed out" if time.monotonic() >= end else said.strip()[:200] or f"{command[0]} {asked.returncode}")
+    return body, said
+
+
 def read(address, proto="https"):
-    """A foreign page. curl holds the time and the size of each whole answer, headers and redirects included."""
+    """A foreign page. The time holds for all of it, headers and redirects included, and the size for each answer."""
     end, home = time.monotonic() + LONGEST, urlsplit(address).netloc
     for _ in range(4):
-        with tempfile.TemporaryDirectory() as place:
-            page, left = Path(place) / "page", max(1, round(end - time.monotonic()))
-            done = subprocess.run(["curl", "--silent", "--show-error", "--proto", f"={proto}", "--max-time", str(left), "--max-filesize", str(MOST), "--user-agent", "iodine-live",
-                                   "--output", str(page), "--write-out", "%{http_code} %{redirect_url}", "--", address], capture_output=True, text=True, timeout=LONGEST + 10)
-            if done.returncode:
-                raise OSError(done.stderr.strip()[:200] or f"curl {done.returncode}")
-            status, _, new = done.stdout.partition(" ")
-            if status == "200":
-                return page.read_bytes().decode("utf-8", "replace") if page.exists() else ""
+        body, said = bounded(end, "curl", "--silent", "--show-error", "--proto", f"={proto}", "--max-filesize", str(MOST), "--user-agent", "iodine-live",
+                             "--write-out", "%{stderr}%{http_code} %{redirect_url}", "--", address)
+        status, _, new = said.partition(" ")
+        if status == "200":
+            return body.decode("utf-8", "replace")
         if status not in ("301", "302", "303", "307", "308"):
             raise OSError(f"status {status}")
         if urlsplit(new).netloc != home:
@@ -148,7 +175,7 @@ def read(address, proto="https"):
 
 def rendered(repository):
     """The README as GitHub shows it: what is a link there is a link."""
-    return run("gh", "api", "-H", "Accept: application/vnd.github.html", f"repos/{repository}/readme", timeout=LONGEST).decode("utf-8", "replace")
+    return bounded(time.monotonic() + LONGEST, "gh", "api", "-H", "Accept: application/vnd.github.html", f"repos/{repository}/readme")[0].decode("utf-8", "replace")
 
 
 def links(text):
