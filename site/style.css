@@ -36,6 +36,7 @@ input[type=range]{width:100%;margin:0;accent-color:var(--acc);height:24px}
 /* The lines between the choices are the ground showing through: a choice too wide for its share goes to a line of its own. */
 .seg{display:flex;flex-wrap:wrap;gap:var(--hair);border:1px solid var(--line);border-bottom-color:var(--field);border-radius:var(--s5);background:var(--line);overflow:hidden}
 .seg label{flex:1 1 30%;min-width:min-content;background:var(--card);display:grid;place-items:center;min-height:32px;padding:0 var(--s4);cursor:pointer;color:var(--ink2);text-align:center;font-size:var(--t13)}
+.seg:has(label:nth-child(4)) label{flex-basis:20%;padding-inline:0}
 .seg label:hover{background:var(--bg2)}
 .seg input{position:absolute;opacity:0;pointer-events:none}.seg label:has(:checked){background:var(--acc);color:var(--acc-ink);font-weight:600}
 .seg label:has(:focus-visible){outline:2px solid var(--acc);outline-offset:-4px;outline-color:var(--ink)}.seg label:has(:checked:focus-visible){outline-color:var(--acc-ink)}

@@ -820,12 +820,14 @@ const checks = {
           return {fields: ['colour', 'accent'].map(i => box(document.getElementById(i))), labels: ['colour', 'accent'].map(i => box(document.querySelector(`label[for=${i}]`))),
             lines: lines(document.querySelector('label[for=accent]')), wide: side.scrollWidth - side.clientWidth,
             cut: [...document.querySelectorAll('.side .seg')].filter(s => s.scrollWidth > s.clientWidth || s.scrollHeight > s.clientHeight).length,
+            rows: Math.max(...[...document.querySelectorAll('.side .seg')].map(s => new Set([...s.children].map(l => l.getBoundingClientRect().top)).size)),
             uneven: [...document.querySelectorAll('.side .seg')].filter(s => { const rows = new Map(); for (const l of s.children) { const b = l.getBoundingClientRect(); if (rows.has(b.top) && rows.get(b.top) !== b.bottom) return true; rows.set(b.top, b.bottom); } return false; }).length};
         });
         const where = `${name} at ${zoom * 100} %: ${JSON.stringify(at)}`, [a, b] = at.fields;
         assert.ok(a[0] === b[0] && a[1] === b[1] && a[3] - a[2] === b[3] - b[2] && a[3] < b[2], where);
         at.fields.forEach((f, i) => assert.ok(Math.abs((f[2] + f[3]) - (at.labels[i][2] + at.labels[i][3])) <= 2 && at.labels[i][1] <= f[0], where));
         assert.ok(at.wide <= 0 && !at.cut && !at.uneven, where);
+        if (name === 'asIs') assert.equal(at.rows, 1, where);           /* each choice beside the others */
         if (name === 'twoLines') assert.equal(at.lines, 2, where);
         if (name === 'scrollBar') assert.equal(at.lines, 1, where);
       }
