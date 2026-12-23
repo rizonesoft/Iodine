@@ -35,10 +35,16 @@ ROWS = [{"kind": "copy", "owner": owner, "from": f"{there}/{source}", "consumer"
     ("ImpossibleBrand", "identity/programs/iodine", "identity", [(n, n) for n in ("banner-dark.png", "banner-light.png", "social-preview.png", "icon.ico")]
      + [("png/icon-256.png", "icon-256.png"), ("png/icon-64.png", "icon-64.png"), ("icon/icon.svg", "icon.svg"), ("icon/icon-small.svg", "icon-small.svg")])) for source, to in files]
 ROWS += [{"kind": "made", "owner": "Iodine", "from": "tools/readme.py", "consumer": "Iodine", "to": "README.md"},
-         {"kind": "docs", "owner": "Iodine", "consumer": "Iodine", "to": "docs/use.md"}]
+         {"kind": "docs", "owner": "Iodine", "consumer": "Iodine", "to": "docs/use.md"},
+         {"kind": "live", "owner": "Iodine", "consumer": "Iodine", "to": "https://iodine.impossibleos.co/", "record": True, "turns": 500}]
 MEMBERS = [{"name": m["name"], "short": m["short"], "kind": "family", "site": m["address"], "repository": f"https://github.com/{m['repository']}"} for m in readme.family(ROOT)]
 MEMBERS += [{"name": "Impossible Iodine", "short": "Iodine", "kind": "family", "site": "https://iodine.impossibleos.co/", "repository": "https://github.com/rizonesoft/Iodine"},
             {"name": "Sudoku", "short": "Sudoku", "kind": "program", "site": None, "repository": "https://github.com/rizonesoft/Sudoku"}]
+
+
+def well(row):
+    """The word tools/family.py has for a row that is as it should be."""
+    return "not looked at" if row["kind"] == "live" else "in step"
 
 
 class Brand:
@@ -108,7 +114,7 @@ class Whole(unittest.TestCase):
         at.coverage = lambda: FONTS
         at.backlinks = lambda: [("Impossible OS", "website", "links here")]
         at.status = lambda address: 200
-        at.kin = lambda: ([[row, "in step", ""] for row in ROWS], MEMBERS)
+        at.kin = lambda: ([[row, well(row), ""] for row in ROWS], MEMBERS)
         return at
 
     def states(self, at=None):
@@ -679,7 +685,8 @@ class Website(Small):
         (self.out / "export.js").write_text(code.replace(old, "on.fillStyle = '#fff'; on.fillRect(0, 0, 2, 2);\n  " + old))
         self.assertEqual({("Save", "png"), ("Save", "ico")}, {(f["symbol"], f["form"]) for f in run()[:-1]})
 
-    def test_the_live_copy_is_told_by_the_name_of_the_symbol_and_silence_apart(self):
+    def served(self):
+        """(folder, At): a live website that shows what is in the folder."""
         copy = self.root / "live"
         shutil.copytree(self.out, copy)
 
@@ -701,6 +708,19 @@ class Website(Small):
         looked.write_text(json.dumps(self.looked()[0]))
         at = drift.At(self.root, self.out, looked)
         at.home, at.coverage = f"http://127.0.0.1:{server.server_port}/", lambda: FONTS
+        return copy, at
+
+    def test_a_website_of_an_older_commit_is_published_again(self):
+        copy, at = self.served()
+        with mock.patch.object(live, "PACE", 5000):
+            self.assertEqual([], drift.website(at))
+            for name, content in website.Site(self.root, FONTS, "b" * 40).build().items():
+                (copy / name).write_bytes(content)
+            self.assertEqual({("changed", f"{live.HOME}{name}: changed", "publish") for name in ("index.html", "site.json")}, {f[:3] for f in drift.website(at)})
+
+    def test_the_live_copy_is_told_by_the_name_of_the_symbol_and_silence_apart(self):
+        copy, at = self.served()
+        looked = at.forms
         with mock.patch.object(live, "PACE", 5000):
             self.assertEqual([], drift.website(at))
             (copy / "icons/Save/index.html").write_text("old")

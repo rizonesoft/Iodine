@@ -211,9 +211,8 @@ class Site:
                                      + "".join(f"<url><loc>{HOME}/{a}</loc></url>\n" for a in addresses) + "</urlset>\n").encode()
         self.links()
         self.files["data/files.json"] = compact(sorted([*self.files, "data/files.json", "site.json"]))     # tells the next publication what has to go
-        # Impossible SDK reads this, and then every file named in it, sixteen at once. GitHub Pages refuses that for all of svg/,
-        # whose drawings are in the ZIP and in data/ too.
-        self.files["site.json"] = compact({"commit": self.made_of, "files": {name: digest(data) for name, data in sorted(self.files.items()) if not name.startswith("svg/")}})
+        # Impossible SDK holds the website against this, some hundreds of files in one look: a link to what is not named leads nowhere for it.
+        self.files["site.json"] = compact({"commit": self.made_of, "files": {name: digest(data) for name, data in sorted(self.files.items())}})
         return self.files
 
     def whole(self, licence):

@@ -199,11 +199,12 @@ def links(at):
 
 
 def relations():
-    """What the tools here take, make and publish, as rows of the SDK's list: (kind, owner, from, to, what else a row says)."""
+    """What the tools here take, make and publish, as rows of the SDK's list: (kind, owner, from, to, what else a row says).
+    `record`: the website is built again here and compared, by drift.yml. `turns`: how many of its files the SDK reads in one look."""
     sdk, brand, me = sync.SDK.split("/")[1], identity.BRAND.split("/")[1], family.ME
     copies = [(sdk, f"icons/{p}", f"symbols/{p}") for p in (*sync.STYLES, *(f"more/{s}" for s in sync.STYLES), *sync.DATA)]
     copies += [(brand, f"{identity.PLACE}/{there}", f"identity/{name}") for name, there in identity.FILES.items()]
-    return {("copy", *c, "") for c in copies} | {("made", me, "tools/readme.py", "README.md", "")} | {("docs", me, None, guide, "") for guide in LINED}
+    return {("copy", *c, "") for c in copies} | {("made", me, "tools/readme.py", "README.md", ""), ("live", me, None, HOME, "record: true, turns: 500")} | {("docs", me, None, guide, "") for guide in LINED}
 
 
 def of_family(at):
@@ -639,7 +640,7 @@ def issues(found, known, now, ask, say=print):
 
 
 WHOSE = {"symbols": "The drawings are Impossible SDK's: this is asked there and never corrected here.", "icon": "The icon is Impossible Brand's; a file nobody lists has to leave `identity/` or get a row.",
-         "family": "`python3 tools/family.py` shows each row. A row that is missing or wrong is asked of Impossible SDK as a pull request for `site/family.json`; a link is corrected in `family.json` here.",
+         "family": "`python3 tools/family.py` shows each row. A row of `site/family.json` that is missing or wrong is asked of Impossible SDK with `helio ask impossible/apps`, the row as it should be in the message; a link is corrected in `family.json` here.",
          "guides": "Read the guide against what it names, correct it, and run `python3 tools/drift.py --read <guide>`.", "about": "`python3 tools/drift.py --here` writes it, with the right of the operator."}
 
 

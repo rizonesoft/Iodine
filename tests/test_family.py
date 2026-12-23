@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from sdk import ROOT, git
-from test_drift import MEMBERS, ROWS, Whole
+from test_drift import MEMBERS, ROWS, Whole, well
 import drift
 import family
 from sync import Unreached
@@ -33,7 +33,7 @@ class Family:
         %s
         return "in step", ""
 '''
-LIVE = {"kind": "live", "owner": "Iodine", "consumer": "Iodine", "to": "https://iodine.impossibleos.co/"}
+LIVE = ROWS[-1]
 
 
 class Asked(unittest.TestCase):
@@ -56,7 +56,7 @@ class Asked(unittest.TestCase):
         return family.ask(str(self.sdk), own, patience)
 
     def test_the_rows_of_iodine_and_no_others(self):
-        self.assertEqual(([[r, "in step", ""] for r in ROWS], MEMBERS), self.ask())
+        self.assertEqual(([[r, well(r), ""] for r in ROWS], MEMBERS), self.ask())
         own = self.temp / "own.json"
         own.write_text(json.dumps({**self.data, "rows": ROWS[:2]}))
         self.assertEqual(2, len(self.ask(own=own)[0]))
@@ -141,7 +141,7 @@ class Asked(unittest.TestCase):
         for word, code in (("in step", 0), ("not looked at", 0), ("behind", 1)):
             with mock.patch.object(family, "ask", return_value=([[ROWS[0] if word != "not looked at" else LIVE, word, "a\x1b[2Jb"]], [])), contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(code, family.main([]))
-            self.assertIn(word, out.getvalue())
+            self.assertIn(f"{word} ", out.getvalue())          # the next column stands apart
             self.assertNotIn("\x1b", out.getvalue())
         with mock.patch.object(family, "ask", return_value=([], [])):
             self.assertEqual(1, family.main([]))
@@ -149,14 +149,14 @@ class Asked(unittest.TestCase):
 
 class Compared(Whole):
     def look(self, change=lambda rows, members: None):
-        rows, members = [[dict(r), "in step", ""] for r in ROWS], copy.deepcopy(MEMBERS)
+        rows, members = [[dict(r), well(r), ""] for r in ROWS], copy.deepcopy(MEMBERS)
         change(rows, members)
         self.at.kin = lambda: (rows, members)
         return drift.of_family(self.at)
 
     def test_equal_lists_say_nothing(self):
         self.assertEqual([], self.look())
-        self.assertEqual(19, len(ROWS))
+        self.assertEqual(20, len(ROWS))
 
     def test_a_row_of_each_kind_that_is_gone_or_another_one_is_named(self):
         for kind in ("copy", "made", "docs"):
@@ -172,9 +172,26 @@ class Compared(Whole):
             self.assertEqual({"person"}, {f.how for f in (gone, other, missing, more)})
         weaker, missing = sorted(self.look(lambda rows, _: rows[0][0].update(part=True)), key=lambda f: "no row" in f.what)
         self.assertIn("part: true", weaker.what)
-        (live,) = self.look(lambda rows, _: rows.append([LIVE, "not looked at", ""]))
-        self.assertIn("nothing here does: https://iodine", live.what)
-        self.assertEqual(19, len(self.look(lambda rows, _: rows.clear())))
+        self.assertEqual(20, len(self.look(lambda rows, _: rows.clear())))
+
+    def test_the_row_of_the_website_is_held_with_all_it_says(self):
+        to = "https://iodine.impossibleos.co/"
+        (gone,) = self.look(lambda rows, _: rows.pop())
+        self.assertEqual((to, "person"), (gone.key, gone.how))
+        self.assertIn(f"has no row for {to}, live from Iodine, record: true, turns: 500", gone.what)
+        for other, words in ((LIVE | {"turns": 50}, "turns: 50"), ({k: v for k, v in LIVE.items() if k != "record"} | {"names": ["tools/website.py"]}, "names: ")):
+            both = self.look(lambda rows, _: rows.__setitem__(-1, [other, "not looked at", ""]))
+            self.assertEqual([(to, "person")] * 2, [(f.key, f.how) for f in both])
+            self.assertTrue(any("nothing here does" in f.what and words in f.what for f in both), both)
+
+    def test_the_issue_of_a_missing_row_names_the_row_and_whom_to_ask(self):
+        opened, run = self.runs()
+        run(0, lost=LIVE["to"])
+        self.assertEqual([f"Drift: family: {LIVE['to']}"], list(opened))
+        for words in ("record: true, turns: 500", "helio ask impossible/apps"):
+            self.assertIn(words, opened[f"Drift: family: {LIVE['to']}"])
+        run(6)
+        self.assertEqual({}, opened)
 
     def test_the_links_are_those_of_the_family(self):
         found = self.look(lambda _, members: members[0].update(site="https://other.example/"))
@@ -223,10 +240,10 @@ class Compared(Whole):
             elif not path.endswith("comments"):
                 opened[list(opened)[int(path.split("/")[1])]] = data["body"]
 
-        def run(hour, forget=False, silent=False, members=MEMBERS, **words):
+        def run(hour, forget=False, silent=False, members=MEMBERS, lost=None, **words):
             nonlocal known
             known = {} if forget else json.loads(json.dumps(known))
-            rows = [[r, *words.get(re.sub(r"\W", "_", r["to"]), ("in step", ""))] for r in ROWS]
+            rows = [[r, *words.get(re.sub(r"\W", "_", r["to"]), (well(r), ""))] for r in ROWS if r["to"] != lost]
             self.at.kin = lambda: (rows, members)
             found = {"family": [drift.Found("unreachable", "no answer")] if silent else drift.of_family(self.at)}
             found, once = drift.confirmed(found, known)

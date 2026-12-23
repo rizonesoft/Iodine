@@ -12,6 +12,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
+from urllib.parse import unquote, urldefrag, urljoin
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -65,7 +66,7 @@ class Commit(Small):
         self.assertEqual({"index.html"}, {name for name, data in files.items() if mark in data})
         said = json.loads(files["site.json"])
         self.assertEqual(MADE_OF, said["commit"])
-        self.assertEqual({name: digest(data) for name, data in files.items() if name != "site.json" and not name.startswith("svg/")}, said["files"])
+        self.assertEqual({name: digest(data) for name, data in files.items() if name != "site.json"}, said["files"])
         self.assertEqual(sorted(files), json.loads(files["data/files.json"]))
         metas = lambda data: re.findall(r'<meta name="commit" content="([^"]*)">', data.decode())
         self.assertEqual([mark.decode()], metas(files["index.html"]))
@@ -73,6 +74,16 @@ class Commit(Small):
         of_sdk = json.loads((self.root / "symbols/sync.json").read_text())["commit"]
         self.assertIn(of_sdk.encode(), files["index.html"])
         self.assertEqual(of_sdk, json.loads(files["data/symbols.json"])["commit"])
+
+    def test_every_link_inside_the_website_is_in_the_list(self):
+        """As Impossible SDK reads the pages: a link to a file that is not named leads nowhere for it."""
+        files = self.build()
+        named, home = set(json.loads(files["site.json"])["files"]), "https://iodine.impossibleos.co/"
+        inside = {(page, link) for page, data in files.items() if page.endswith(".html") for href in re.findall(r'\shref=(?:"([^"]*)"|([^\s>]+))', data.decode())
+                  if (link := urldefrag(urljoin(home + page, html.unescape(href[0] or href[1])))[0].partition("?")[0]).startswith(home)}
+        self.assertTrue(any("/svg/accent/ActionCenter.20.svg" in link for _, link in inside))
+        lost = [(page, link) for page, link in inside if not {(path := unquote(link.removeprefix(home))) or "index.html", f"{path}index.html" if path.endswith("/") else f"{path}/index.html"} & named]
+        self.assertEqual([], lost)
 
     def test_a_build_names_the_commit_of_its_checkout(self):
         git(self.root, "init", "-q")

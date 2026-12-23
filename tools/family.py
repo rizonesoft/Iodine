@@ -5,8 +5,8 @@
 
 The SDK keeps site/family.json, what each repository takes from another, and tools/family_sync.py, which compares it.
 Both are taken from its newest commit and run in a process of their own, without any token.
-The website is not looked at: the SDK reads every file of it, and GitHub Pages then answers nobody at this address.
-tools/live.py holds it against the build, on GitHub.
+The website is not looked at from here: thousands of questions, and GitHub Pages answers nobody at this address.
+It is held on GitHub alone, by the SDK some hundreds of files at a time and by tools/live.py every file against the build.
 """
 import contextlib
 import json
@@ -124,7 +124,7 @@ def main(words):
         print(f"refused: {error}", file=sys.stderr)
         return 2
     for row, word, more in rows:
-        print(re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", " ", f"{word:12}{row['kind']:5} {row['to']}  from {row['owner']}{f'  ({more})' if more else ''}"))
+        print(re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", " ", f"{word:14}{row['kind']:5} {row['to']}  from {row['owner']}{f'  ({more})' if more else ''}"))
     return 0 if rows and all(word in ("in step", "not looked at") for _, word, _ in rows) else 1
 
 
