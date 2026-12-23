@@ -556,18 +556,22 @@ class Website(Small):
                 self.assertEqual([], drift.places(self.out, self.root))
 
     def test_a_wrong_export_is_found_in_each_form_by_the_name_of_its_symbol(self):
-        every = lambda: [json.loads(line) for line in subprocess.run(["node", ROOT / "tools/browser/every.mjs", self.out, self.root / "symbols", "--text"], capture_output=True, text=True, timeout=60).stdout.splitlines()]
-        self.assertEqual([{"looked": sum(len(r["styles"]) for r in json.loads((self.root / "symbols/index.json").read_text()))}], every())
+        def every(code=0):
+            done = subprocess.run(["node", ROOT / "tools/browser/every.mjs", self.out, self.root / "symbols", "--text"], capture_output=True, text=True, timeout=60)
+            self.assertEqual(code, done.returncode, done.stderr)
+            return [json.loads(line) for line in done.stdout.splitlines()]
+        clean = [{"looked": sum(len(r["styles"]) for r in json.loads((self.root / "symbols/index.json").read_text()))}]
+        self.assertEqual(clean, every())
         code = (self.out / "export.js").read_text()
         end = "\n/* Pictures: the browser draws"
         self.assertIn(end, code)
         (self.out / "export.js").write_text(code.replace(end, "\nfor (const kind of Object.values(KINDS)) if (kind.text) { const text = kind.text; kind.text = (d, look) => d.name === 'Save' && d.style === 'regular' ? 'x' : text(d, look); }" + end))
-        *found, _ = every()
+        *found, _ = every(1)
         self.assertEqual({"Save"}, {f["symbol"] for f in found})
         self.assertEqual({"svg", "html", "data", "react", "vue", "svelte", "c", "character", "css", "xaml", "win32"}, {f["form"] for f in found})
         self.make()         # the next build, as every run of drift.yml makes one
-        self.assertEqual(["looked"], [*every()[-1]])
-        self.assertEqual(1, len(every()))
+        self.assertEqual(clean, every())
+        self.assertEqual(clean, every())
 
     def test_a_form_that_keeps_the_shapes_and_loses_the_drawing_is_found(self):
         """A line that is gone, another colour, a mask that leads nowhere, another size, a shape out of its group."""
