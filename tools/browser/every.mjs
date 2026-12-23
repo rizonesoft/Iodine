@@ -3,8 +3,8 @@
  *   node tools/browser/every.mjs <built folder> <symbols folder> [--text] [a symbol ...]
  *
  * The code of the built site makes them: text here in Node, pictures in Chromium (not with --text).
- * Prints one line of JSON for each fault: {symbol, form, what}. The last line, {looked}, tells how many drawings
- * were looked at in every form asked for: without it the look was cut short.
+ * Prints one line of JSON for each fault: {symbol, form, what}. The last line, {looked, forms}, tells how many drawings
+ * were looked at, and how many in each form: without it the look was cut short.
  */
 import {readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
@@ -19,6 +19,7 @@ const own = name => { try { return readFileSync(join(folder, 'icons', name, 'ind
 const aliases = new Map();
 for (const [code, name] of Object.entries(json(join(source, 'legacy-aliases.json')))) aliases.set(name, [...(aliases.get(name) ?? []), code.replace('U+', '')]);
 let faults = 0;
+const forms = {}, count = kind => { forms[kind] = (forms[kind] ?? 0) + 1; };
 const fault = (symbol, form, what) => { faults++; console.log(JSON.stringify({symbol, form, what})); };
 /* The whole drawing, whatever language is around it: every shape in its order and its group, with all it says of itself. A mask counts by its place, because each language names it anew. */
 const shapes = text => {
@@ -36,17 +37,18 @@ for (const [name, about] of theirs) {
   if (!at.has(name)) { fault(name, 'all', 'is not in the list of the website'); continue; }
   const row = symbols[at.get(name)], page = own(name), codes = [about.codepoint?.slice(2), ...(aliases.get(name) ?? [])];
   if (offers(page, 'code') && !codes.includes(offers(page, 'code'))) fault(name, 'character', `U+${offers(page, 'code')} is not its own`);
+  if (row[7] && !offers(page, 'code')) fault(name, 'character', 'the font has it, and its page does not offer it');
   if (offers(page, 'c') !== (about.c ?? '')) fault(name, 'c', `${offers(page, 'c') || 'nothing'} is offered, not ${about.c}`);
   for (const style of about.styles) {
     const want = {16: read(name, style, 16), 20: read(name, style, 20)}, inner = Object.fromEntries([16, 20].map(n => [n, parts[`${style}-${n}`][at.get(name)] ?? '']));
     /* The character and the C identifier are the ones its page offers, and none when it offers none. */
     const d = {name, style, mirror: about.mirror, inner, code: offers(page, 'code'), c: offers(page, 'c')};
-    for (const [kind, {text, needs}] of Object.entries(KINDS)) if (text && (!needs || d[needs])) for (const size of [16, 20]) {
+    for (const [kind, {text, needs}] of Object.entries(KINDS)) if (text && (!needs || d[needs])) { count(kind); for (const size of [16, 20]) {
       let made = '';
       try { made = text(d, {size, colour: '', accent: ACCENT, rtl: false}); } catch (e) { made = String(e); }
       if (kind === 'data') made = decodeURIComponent(made);
       if (kind in letter ? !made.includes(letter[kind](d)) : shapes(made) !== shapes(asked(want[size]))) fault(name, kind, `${style}, ${size} pixels: not the drawing of the SDK`);
-    }
+    } }
     jobs.push({name, style, d, want});
   }
   if (row[4] !== +about.mirror) fault(name, 'all', 'turns, or does not, unlike the SDK says');
@@ -56,11 +58,13 @@ if (!more.includes('--text')) {
   const {chromium} = await import('playwright-core'), {serve} = await import('./serve.mjs');
   const site = await serve(folder), browser = await chromium.launch();
   try {
+    const take = () => { const some = jobs.splice(0, 100); some.forEach(() => { count('png'); count('ico'); }); return some; };
     await Promise.all([0, 1].map(async () => {
       const page = await browser.newPage();
       await page.goto(site.address + '/404.html');
       while (jobs.length) for (const [name, form, what] of await page.evaluate(async some => {
-        const {png, ico} = await import('/export.js'), found = [];
+        const {KINDS, png, ico} = await import('/export.js'), found = [];
+        if (!KINDS.png || !KINDS.ico) return some.map(d => [d.name, KINDS.png ? 'ico' : 'png', 'is not offered']);
         const canvas = document.createElement('canvas'), on = canvas.getContext('2d', {willReadFrequently: true});
         const seen = async (address, size) => {
           const image = new Image(); image.src = address; await image.decode();
@@ -89,9 +93,9 @@ if (!more.includes('--text')) {
           }
         }
         return found;
-      }, jobs.splice(0, 100))) fault(name, form, what);
+      }, take())) fault(name, form, what);
     }));
   } finally { await browser.close(); site.close(); }
   }
-console.log(JSON.stringify({looked: total}));
+console.log(JSON.stringify({looked: total, forms}));
 process.exitCode = faults ? 1 : 0;

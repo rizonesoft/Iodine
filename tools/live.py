@@ -23,7 +23,7 @@ from sync import Refused, parse
 
 MOST, LONGEST = 5_000_000, 20
 PACE, REST = 40, 60      # files a second, and how long to wait when GitHub says it was too many
-TOO_MANY = "not read: too many requests"
+TOO_MANY, LATE = "not read: too many requests", "not read: the time was over"
 lines, opened = threading.local(), []
 
 
@@ -49,8 +49,8 @@ def fetch(host, path, most, secure=True):
                 raise
 
 
-def differing(folder, home=HOME, only=None, gone=()):
-    """{file: what is wrong} for the files of the build and those that are gone, or for those in `only`."""
+def differing(folder, home=HOME, only=None, gone=(), end=float("inf")):
+    """{file: what is wrong} for the files of the build and those that are gone, or for those in `only`. After `end` nothing more is asked."""
     host, secure = urlsplit(home).netloc, home.startswith("https:")
     turn, full = threading.Lock(), threading.Event()
 
@@ -60,6 +60,8 @@ def differing(folder, home=HOME, only=None, gone=()):
         with turn:                  # one after another through the gate, however many wait for an answer
             if full.is_set():
                 return name, TOO_MANY
+            if time.monotonic() >= end:
+                return name, LATE
             time.sleep(1 / PACE)
         # An address nobody has is answered with 404.html.
         want = (path if path.is_file() else folder / "404.html").read_bytes()
@@ -95,13 +97,14 @@ def differing(folder, home=HOME, only=None, gone=()):
             opened.pop().close()
 
 
-def settled(folder, home=HOME, gone=(), wait=0, again=lambda wrong: bool(wrong), say=print):
-    """What is wrong when nothing more comes right, or the time is over. What was right is not asked for again."""
-    end, wrong = time.monotonic() + wait, differing(folder, home, gone=gone)
+def settled(folder, home=HOME, gone=(), wait=0, again=lambda wrong: bool(wrong), say=print, most=float("inf")):
+    """What is wrong when nothing more comes right, or the time is over: `wait` for another look, `most` for all of it. What was right is not asked for again."""
+    end, last = time.monotonic() + wait, time.monotonic() + most
+    wrong = differing(folder, home, gone=gone, end=last)
     while again(wrong) and time.monotonic() + (pause := REST if TOO_MANY in wrong.values() else 15) < end:
         say(f"{len(wrong)} files are not there yet")
         time.sleep(pause)
-        wrong = differing(folder, home, set(wrong), gone)
+        wrong = differing(folder, home, set(wrong), gone, last)
     return wrong
 
 

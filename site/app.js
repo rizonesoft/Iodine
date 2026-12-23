@@ -100,7 +100,7 @@ function browse() {
 
   /* The address holds the whole view; what it does not know is ignored. */
   const known = {
-    q: v => v.slice(0, 200), role: v => roles().includes(v) && v, style: v => STYLES.includes(v) && v, font: v => ['yes', 'same', 'other', 'no'].includes(v) && v,
+    q: v => v.slice(0, 200), role: v => roles().includes(v) && v, style: v => STYLES.includes(v) && v, font: v => ['same', 'other', 'no'].includes(v) && v,
     size: v => SIZES.includes(+v) && +v, colour: v => /^[0-9a-f]{6}$/i.test(v) && '#' + v.toLowerCase(), accent: v => /^[0-9a-f]{6}$/i.test(v) && '#' + v.toLowerCase(),
     dir: v => v === 'rtl' && v, names: v => v === 'yes' && v, symbol: v => at.has(v) && v,
   };
@@ -229,7 +229,7 @@ function browse() {
   };
 
   /* What is shown: search, then filters. The counts of the roles leave their own filter out. */
-  const passes = (s, skip) => s.styles.includes(state.style) && (!state.font || (state.font === 'yes' ? s.font !== 'no' : s.font === state.font)) && (skip === 'role' || !state.role || s.role === state.role);
+  const passes = (s, skip) => s.styles.includes(state.style) && (!state.font || s.font === state.font) && (skip === 'role' || !state.role || s.role === state.role);
   const choose = () => {
     const all = state.q.trim() ? find(index, state.q) : symbols.map((_, i) => i);
     const open = all.filter(i => passes(symbols[i], 'role')), each = {};

@@ -217,6 +217,7 @@ class Live(unittest.TestCase):
         self.assertEqual({}, live.differing(self.built, self.home, {"icons/Old/index.html"}, earlier))
 
     def test_no_answer_is_told(self):
+        self.assertEqual({live.LATE}, set(live.settled(self.built, self.home, wait=60, most=0, again=lambda wrong: False).values()))        # no time is left: nothing is asked, and nothing is right
         said = live.differing(self.built, "http://127.0.0.1:9/")
         self.assertEqual(6, len(said))
         self.assertTrue(all("no answer" in s for s in said.values()))

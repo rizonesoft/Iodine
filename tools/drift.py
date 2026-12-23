@@ -37,6 +37,9 @@ STATES = ("in step", "behind", "unreachable", "changed")      # the last is the 
 KEPT = re.compile(r"\.(svg|png|ico|woff2?|ttf|zip)$")     # a file like this is made or taken, never written
 DAY, PATIENCE = 86400, 900      # PATIENCE: seconds for all files of the live website, with the rests GitHub asks for
 ONCE = "seen once"
+# Every form a symbol can be taken in, said here a second time: a form the website lost, or got without a check, is found.
+FORMS = ("svg", "html", "data", "react", "vue", "svelte", "png", "ico"), ("c",), ("character", "css", "xaml", "win32")
+OWNERS = {"symbols": sync.SDK, "icon": identity.BRAND, "font": font.FONTS}      # where the tools really take them
 # how: "repair" makes it again, "publish" publishes, "person" becomes an issue, "again" becomes one when the next run
 # finds it too, "wait" is somebody else's next step
 Found = namedtuple("Found", "state what how", defaults=("",))
@@ -53,6 +56,8 @@ def table(root):
         good = isinstance(row, dict) and set(row) == {"name", "owner", "there", "here", "kind"} and row["kind"] in KINDS and row["name"] in CHECKS and row["name"] not in found
         if not good or not all(isinstance(row[k], str) and row[k] for k in ("name", "owner", "there")) or not isinstance(row["here"], list):
             raise Refused(f"family.json: a row is not name, owner, there, here and kind, once: {row}")
+        if row["owner"] != OWNERS.get(row["name"], row["owner"]):
+            raise Refused(f"family.json: {row['name']} is taken from {OWNERS[row['name']]}, not from {row['owner']}")
         found[row["name"]] = row
     if lost := set(CHECKS) - set(found):
         raise Refused(f"family.json: no row for {', '.join(sorted(lost))}")
@@ -127,7 +132,7 @@ def website(at):
     if not at.built:
         return at.unbuilt()
     found = [Found("changed", f"{name}: {what}", "person") for name, what in places(at.built, at.root)] + forms(at)
-    wrong = live.settled(at.built, at.home, wait=PATIENCE, again=lambda wrong: live.TOO_MANY in wrong.values())
+    wrong = live.settled(at.built, at.home, wait=PATIENCE, most=PATIENCE, again=lambda wrong: live.TOO_MANY in wrong.values())
     silent = [n for n, what in wrong.items() if what.startswith(("no answer", "not read", "status 5", "cut off"))]
     found += [Found("changed", f"{live.HOME}{name}: {what}", "publish") for name, what in wrong.items() if name not in silent]
     if silent:
@@ -139,15 +144,20 @@ def forms(at):
     """What tools/browser/every.mjs found, whose last line tells how much it looked at: fewer is an answer nobody has."""
     if at.forms is None:
         return [Found("unreachable", "the exports were not looked at: no --forms <file> of tools/browser/every.mjs is given")]
-    want = sum(len(r["styles"]) for r in parse((at.root / "symbols/index.json").read_bytes(), "index.json"))
+    rows = parse((at.root / "symbols/index.json").read_bytes(), "index.json")
+    want, named = (sum(len(r["styles"]) for r in some) for some in (rows, [r for r in rows if r.get("c")]))
     try:
         said = [json.loads(line) for line in at.forms.read_text().splitlines()]
-        done = said.pop()["looked"] if said and "looked" in said[-1] else 0
+        last = said.pop() if said and "looked" in said[-1] else {"looked": 0, "forms": {}}
+        done, forms, (all_of, c, letters) = last["looked"], dict(last["forms"]), FORMS
+        with_letter = forms.get("character", 0)
+        right = {**dict.fromkeys(all_of, want), **dict.fromkeys(c, named), **dict.fromkeys(letters, with_letter)}
+        short = [f"{form}: {forms.get(form, 0)} of {right.get(form, 0)}" for form in sorted({*right, *forms}) if forms.get(form, 0) != right.get(form, 0)] if done == want else []
         found = [Found("changed", f"{f['symbol']}: {f['form']}: {f['what']}", "person") for f in said]
     except (OSError, ValueError, KeyError, TypeError) as error:
-        done, found = 0, []
+        done, short, found = 0, [], []
         print(f"{at.forms}: {error!r}", file=sys.stderr)
-    return found + ([] if done == want else [Found("unreachable", f"{done} of {want} drawings were looked at in every form")])
+    return found + ([] if done == want else [Found("unreachable", f"{done} of {want} drawings were looked at in every form")]) + [Found("unreachable", f"not every drawing was looked at as {line}") for line in short]
 
 
 def about(at):
@@ -175,6 +185,9 @@ def links(at):
 def guides(at):
     """Each guide was read against the present state of what it speaks of, and its links answer."""
     known, found, asked = sources(at.root), [], {}
+    for name in table(at.root)[0]["guides"]["here"]:
+        parts = [] if name in known else titles((at.root / name).read_text(encoding="utf-8"), 2) if (at.root / name).is_file() else [""]
+        found += [Found("changed", f"{name}{part and '#' + part} is not in docs/sources.json: nobody says what it speaks of", "person") for part in parts if f"{name}#{part}" not in known]
     for guide, reads in known.items():
         text = passage(at.root, guide)
         if text is None:
@@ -189,6 +202,11 @@ def guides(at):
                 asked.setdefault(link.partition("#")[0], guide)
             elif not link.startswith("#") and not (at.root / Path(guide.partition("#")[0]).parent / link.partition("#")[0]).exists():
                 found.append(Found("changed", f"{guide} leads to {link}, which is not there", "person"))
+            elif "#" in link:
+                file, _, part = link.partition("#")
+                file = (at.root / Path(guide.partition("#")[0])).parent / file if file else at.root / guide.partition("#")[0]
+                if file.suffix == ".md" and part not in {re.sub(r"[^\w\- ]", "", t.lower()).replace(" ", "-") for t in titles(file.read_text(encoding="utf-8"))}:
+                    found.append(Found("changed", f"{guide} leads to {link}, and there is no such heading", "person"))
     with ThreadPoolExecutor(4) as pool:
         for (link, guide), status in zip(asked.items(), pool.map(at.status, asked)):
             if status in (404, 410):
@@ -206,9 +224,14 @@ CHECKS = {"symbols": symbols, "icon": icon, "letters": letters, "font": release,
 def sources(root):
     """{guide or guide#heading: {what it speaks of: its digest when the text was last read}}"""
     data = parse((root / "docs/sources.json").read_bytes(), "docs/sources.json")
-    if not isinstance(data, dict) or not data or not all(isinstance(v, dict) and v and all(isinstance(d, str) for d in v.values()) for v in data.values()):
+    if not isinstance(data, dict) or not data or not all(isinstance(v, dict) and all(isinstance(d, str) for d in v.values()) for v in data.values()):
         raise Refused("docs/sources.json: each guide needs its sources")
     return data
+
+
+def titles(text, level=None):
+    """The headings of a guide, of every level or of one."""
+    return [t for marks, t in re.findall(r"^(#+) (.+?)\s*$", re.sub(r"```.*?```", "", text, flags=re.S), re.M) if level in (None, len(marks))]
 
 
 def passage(root, guide):
@@ -561,9 +584,10 @@ def here(at, write=None, shortcuts=None):
         good = False
         print(f"not written: description and topics: {error}", file=sys.stderr)
     shortcuts = shortcuts or (lambda *words: subprocess.run([sys.executable, at.root / "tools/shortcuts.py", *words], timeout=300).returncode)
-    if shortcuts("--check") and (shortcuts() or shortcuts("--check")):
+    now = shortcuts("--check")             # 0 right, 1 wrong; anything else is no answer, and then nothing is written
+    if now not in (0, 1) or now and (shortcuts() or shortcuts("--check")):
         good = False
-        print("not repaired: the shortcuts on the desktop", file=sys.stderr)
+        print("not repaired: the shortcuts on the desktop" if now == 1 else "not looked at: the shortcuts on the desktop", file=sys.stderr)
     return 0 if good else 1
 
 

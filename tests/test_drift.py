@@ -144,6 +144,8 @@ class Check(Whole):
             ("guides", "changed", "README.md#Licence speaks of LICENSE, which is not there", lambda: (home / "LICENSE").unlink()),
             ("guides", "changed", "docs/use.md speaks of symbols/regular/Save.20.svg", edit("symbols/regular/Save.20.svg")),
             ("guides", "changed", "answers 404", lambda: setattr(self.at, "status", lambda a: 404 if "ImpossibleFonts" in a else 200)),
+            ("guides", "changed", "README.md#More is not in docs/sources.json", edit("README.md", lambda t: t + "\n## More\n\nWords.\n")),
+            ("guides", "changed", "#licences, and there is no such heading", edit("README.md", lambda t: t + "\n[x](docs/use.md#licences) [y](docs/use.md#licence) [z](#licence)\n")),
             ("website", "changed", "site/new.png was made or taken", lambda: ((home / "site/new.png").write_bytes(b"x"), git(home, "add", "-A"))),
         ):
             with self.subTest(row=row, name=name):
@@ -193,9 +195,13 @@ class Check(Whole):
         self.assertEqual(["website: changed", *[f"  file {n}" for n in range(50)]], drift.told({"website": [drift.Found("changed", f"file {n}") for n in range(50)]}).splitlines())
 
     def test_a_look_at_the_forms_that_was_cut_short_is_told(self):
-        want = sum(len(r["styles"]) for r in json.loads((self.home / "symbols/index.json").read_text()))
+        rows = json.loads((self.home / "symbols/index.json").read_text())
+        want, named = sum(len(r["styles"]) for r in rows), sum(len(r["styles"]) for r in rows if r.get("c"))
+        forms = {**dict.fromkeys(drift.FORMS[0], want), "c": named, **dict.fromkeys(drift.FORMS[2], 2)}
+        whole = json.dumps({"looked": want, "forms": forms})
         self.at.forms, fault = self.temp / "forms.jsonl", json.dumps({"symbol": "Save", "form": "png", "what": "wrong"})
-        for lines, states in ((f'{{"looked":{want}}}', []), (f'{fault}\n{{"looked":{want}}}', ["changed"]), (fault, ["changed", "unreachable"]), (f'{fault}\n{{"loo', ["unreachable"]), ("", ["unreachable"]), (f'{{"looked":{want - 1}}}', ["unreachable"])):
+        for lines, states in ((whole, []), (f'{fault}\n{whole}', ["changed"]), (fault, ["changed", "unreachable"]), (f'{fault}\n{{"loo', ["unreachable"]), ("", ["unreachable"]), (json.dumps({"looked": want - 1, "forms": forms}), ["unreachable"]), (f'{{"looked":{want}}}', ["unreachable"]),
+                              *((json.dumps({"looked": want, "forms": {**forms, form: n}}), ["unreachable"]) for form, n in (("png", 0), ("svg", want - 1), ("xaml", 1), ("c", named + 1), ("angular", want)))):
             self.at.forms.write_text(lines)
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(states, [f.state for f in drift.forms(self.at)], lines)
@@ -208,7 +214,7 @@ class Check(Whole):
     def test_the_table_has_a_row_for_each_thing_and_no_other(self):
         file = self.home / "family.json"
         good = json.loads(file.read_text())
-        for change in (lambda d: d["rows"].pop(), lambda d: d["rows"].append(d["rows"][0]), lambda d: d["rows"][0].update(kind="other"), lambda d: d["rows"][0].pop("owner"), lambda d: d.pop("about")):
+        for change in (lambda d: d["rows"].pop(), lambda d: d["rows"].append(d["rows"][0]), lambda d: d["rows"][0].update(kind="other"), lambda d: d["rows"][0].pop("owner"), lambda d: d["rows"][0].update(owner="rizonesoft/Other"), lambda d: d.pop("about")):
             data = json.loads(json.dumps(good))
             change(data)
             file.write_text(json.dumps(data))
@@ -483,7 +489,10 @@ class Here(Whole):
         self.assertEqual(0, self.go(shortcuts)[0])
         self.assertEqual([("--check",), (), ("--check",)], asked)
         self.assertEqual(1, self.go(lambda *_: 1)[0])
-        self.assertEqual(1, self.go(lambda *words: 2 if words else 0)[0])       # written, and still wrong
+        self.assertEqual(1, self.go(lambda *words: 1 if words else 0)[0])       # written, and still wrong
+        asked = []
+        self.assertEqual(1, self.go(lambda *words: asked.append(words) or 2)[0])        # nobody could look, so nothing is written
+        self.assertEqual([("--check",)], asked)
 
 
 class Website(Small):
@@ -497,6 +506,14 @@ class Website(Small):
     def make(self):
         shutil.rmtree(self.out, True)
         website.write(self.build(), self.out)
+
+    def looked(self, pictures=True):
+        """The last line of every.mjs when all is right, counted from the copy and the pages."""
+        rows = json.loads((self.root / "symbols/index.json").read_text())
+        some = lambda good: sum(len(r["styles"]) for r in rows if good(r))
+        letters = some(lambda r: re.search(r'data-code="\w', (self.out / "icons" / r["name"] / "index.html").read_text()))
+        forms = {**dict.fromkeys(drift.FORMS[0], some(bool)), "c": some(lambda r: r["c"]), **dict.fromkeys(drift.FORMS[2], letters)}
+        return [{"looked": some(bool), "forms": {k: v for k, v in forms.items() if pictures or k not in ("png", "ico")}}]
 
     def edit(self, path, old, new):
         text = (self.out / path).read_text()
@@ -560,7 +577,7 @@ class Website(Small):
             done = subprocess.run(["node", ROOT / "tools/browser/every.mjs", self.out, self.root / "symbols", "--text"], capture_output=True, text=True, timeout=60)
             self.assertEqual(code, done.returncode, done.stderr)
             return [json.loads(line) for line in done.stdout.splitlines()]
-        clean = [{"looked": sum(len(r["styles"]) for r in json.loads((self.root / "symbols/index.json").read_text()))}]
+        clean = self.looked(pictures=False)
         self.assertEqual(clean, every())
         code = (self.out / "export.js").read_text()
         end = "\n/* Pictures: the browser draws"
@@ -594,7 +611,7 @@ class Website(Small):
         code, old = (self.out / "export.js").read_text(), "if (look.back) {"
         self.assertEqual(1, code.count(old))
         run = lambda: [json.loads(line) for line in subprocess.run(["node", ROOT / "tools/browser/every.mjs", self.out, self.root / "symbols", "Save"], capture_output=True, text=True, timeout=60).stdout.splitlines()]
-        self.assertEqual(["looked"], [*run()[-1]])
+        self.assertEqual({"png": 3, "ico": 3}, {k: v for k, v in run()[-1]["forms"].items() if k in ("png", "ico")})
         self.assertEqual(1, len(run()))
         (self.out / "export.js").write_text(code.replace(old, "on.fillStyle = '#fff'; on.fillRect(0, 0, 2, 2);\n  " + old))
         self.assertEqual({("Save", "png"), ("Save", "ico")}, {(f["symbol"], f["form"]) for f in run()[:-1]})
@@ -618,7 +635,7 @@ class Website(Small):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         looked = self.root / "forms.jsonl"
-        looked.write_text(json.dumps({"looked": sum(len(r["styles"]) for r in json.loads((self.root / "symbols/index.json").read_text()))}))
+        looked.write_text(json.dumps(self.looked()[0]))
         at = drift.At(self.root, self.out, looked)
         at.home = f"http://127.0.0.1:{server.server_port}/"
         with mock.patch.object(live, "PACE", 5000):

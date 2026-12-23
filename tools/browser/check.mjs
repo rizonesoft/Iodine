@@ -137,9 +137,10 @@ const checks = {
       const shown = await page.$$eval('.roles label', all => Object.fromEntries(all.map(l => [l.control.value, l.querySelector('span').textContent])));
       for (const r of Object.keys(shown)) assert.equal(shown[r], say(open.filter(s => !r || s.role === r).length), `${r} in ${style}`);
     }
-    /* An address saved before the font was compared means: it has the character. */
+    /* An address with a word the filter no longer has shows all, and the filter says so. */
     const saved = await open(browser, '/?font=yes');
-    await saved.waitForFunction(t => document.querySelector('#count').textContent.startsWith(t), say(symbols.filter(s => inFont.get(s.name) !== 'no').length) + ' ');
+    await saved.waitForFunction(t => document.querySelector('#count').textContent.startsWith(t), say(symbols.length) + ' ');
+    assert.equal(await saved.evaluate(() => document.querySelector('input[name=font]:checked')?.value), '');
     /* One of each kind: the page and the export say the same as the list. */
     const says = {same: [/^This drawing, in/, /shows the Regular drawing at/], older: [/^An older drawing, in/, /shows an older drawing of this symbol at/], other: [/^Another drawing, in/, /shows another drawing at/]};
     for (const [kind, [fact, hint]] of Object.entries(says)) {
