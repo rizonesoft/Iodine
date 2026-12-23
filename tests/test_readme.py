@@ -267,14 +267,14 @@ class Family(unittest.TestCase):
                      '<a href="http://iodine.impossibleos.co/">I</a>', '<a href="https://github.com/rizonesoft/Iodine2">I</a>', '<a href="https://[">x</a>',
                      *(around % '<a href="https://iodine.impossibleos.co/">I</a>' for around in (
                          *(f"<{tag}><p>%s</p></{tag}>" for tag in "template noscript textarea title iframe select dialog button object svg script style unheardof".split()),
-                         "<template/>%s</template>", "<svg><g/>%s</svg>", "<svg><template></svg>%s", "<div><template></div>%s</template>", "<div inert><p>%s</div>", "<div hidden>%s</div>", "<div HIDDEN=until-found>%s</div>", "<nav popover>%s</nav>",
+                         "<template/>%s</template>", "<svg><g/>%s</svg>", "<svg><template></svg>%s", "<div hidden><table><tr><td></div>%s", "<div><template></div>%s</template>", "<div inert><p>%s</div>", "<div hidden>%s</div>", "<div HIDDEN=until-found>%s</div>", "<nav popover>%s</nav>",
                          '<div style="color:red; Display : none">%s</div>', '<p style="visibility:hidden">%s</p>'))):
             with self.subTest(text):
                 self.assertEqual("no link", self.said("", text)[1])
 
     def test_a_link_after_an_inert_part_counts(self):
         for before in ('<template><a href="/x">x</a></template>', "<!doctype html><html><head><title>x</title><meta charset=utf-8><link rel=icon><body>", "<ul><li>one<li>", "<div hidden><p>x</div>",
-                       "<svg><path/></svg>", "<svg><g><path></svg>", "<svg/>", "<img hidden><br/>", "<script>'<div hidden>'</script>", "<div><p style='color:red'>", "<x-table><table><tr><td>", "</div></p>", "<details><summary>"):
+                       "<svg><path/></svg>", "<svg><g><path></svg>", "<svg/>", "<datalist><option>one<option>two</datalist>", "<div><table><tr><td>x</table></div>", "<img hidden><br/>", "<script>'<div hidden>'</script>", "<div><p style='color:red'>", "<x-table><table><tr><td>", "</div></p>", "<details><summary>"):
             with self.subTest(before):
                 self.assertEqual("links here", self.said("", before + '<a href="https://iodine.impossibleos.co/">I</a>')[1])
 
