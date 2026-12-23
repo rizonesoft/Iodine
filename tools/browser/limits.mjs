@@ -1,11 +1,12 @@
 /* Speed and use of resources, each beside its limit in tools/limits.json.
  *
- *   node tools/browser/limits.mjs <built folder> <symbols folder> --build <report of website.py --measure> [a part]
+ *   node tools/browser/limits.mjs <built folder> <symbols folder> --build <report of website.py --measure> [a part [a file of limits]]
  *
  * One thing after another, in Chromium, and nothing beside it: run it when the
  * other checks are through. Ends with 1 when a limit is passed, a measurement
  * is missing or a page did not do what was measured. With the name of a part (weight,
- * keys, scroll, memory, zip) only that one is measured, to look closer at it.
+ * keys, scroll, memory, zip) only that one is measured, to look closer at it, and
+ * a file of limits of its own shows what the verdict does at one of them.
  */
 import assert from 'node:assert/strict';
 import {existsSync, readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
@@ -14,9 +15,9 @@ import {chromium} from 'playwright-core';
 import {serve} from './serve.mjs';
 import {compare, limits} from './table.mjs';
 
-const [folder, source, flag, report, only] = process.argv.slice(2);
+const [folder, source, flag, report, only, own] = process.argv.slice(2);
 if (flag !== '--build' || !report) throw new Error('limits.mjs <built folder> <symbols folder> --build <report>');
-const known = limits(readFileSync(new URL('../limits.json', import.meta.url), 'utf8')), measured = new Map();
+const known = limits(readFileSync(own ?? new URL('../limits.json', import.meta.url), 'utf8')), measured = new Map();
 const symbols = JSON.parse(readFileSync(join(source, 'index.json'), 'utf8'));
 const searches = JSON.parse(readFileSync(new URL('../../tests/searches.json', import.meta.url), 'utf8'));
 const DESKTOP = {width: 1440, height: 900}, PHONE = {width: 390, height: 844}, MB = 2 ** 20;
@@ -32,8 +33,13 @@ note('most memory of a build', build.memory / MB);
 note('size of the website for each symbol', build.bytes / 1024 / symbols.length);
 note('files of the website for each symbol', build.files / symbols.length);
 
-/* A short sign of a drawing: all it says of its shapes, but not the names of its masks, which each place gives anew. */
-const sign = inner => [...(inner.match(/\s(?!id=|mask=)[\w-]+="[^"]*"/g) ?? []).join('')].reduce((sum, c) => Math.imul(sum, 31) + c.charCodeAt(0) | 0, 7);
+/* A short sign of a whole drawing, every letter of it. Two things alone may differ from place to place: how a browser writes an empty
+   element, and the names of the masks, for which their numbers in the drawing stand, where they are given and where they are used. */
+const sign = inner => {
+  const ids = [...inner.matchAll(/\bid="([^"]*)"/g)].map(m => m[1]);
+  const whole = inner.trim().replace(/\s*\/>|><\/(?:path|rect)>/g, '>').replace(/\bid="([^"]*)"|url\((?:&quot;|["']?)#([^)"'&]*)(?:&quot;|["']?)\)/g, (_, is, uses) => (is === undefined ? 'uses ' : 'is ') + ids.indexOf(is ?? uses));
+  return [...whole].reduce((sum, c) => Math.imul(sum, 31) + c.charCodeAt(0) | 0, 7);
+};
 const drawn = JSON.parse(readFileSync(join(folder, 'data/regular-20.json'), 'utf8')).drawings;
 const parts = Object.create(null), site = await serve(folder), browser = await chromium.launch();
 

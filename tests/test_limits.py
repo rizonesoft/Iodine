@@ -178,7 +178,14 @@ class Slower(unittest.TestCase):
                 for k in kinds:         # one over its limit is named and stops the publication, one at its limit does not
                     over = plain[k][0] + more > plain[k][1]
                     self.assertEqual("OVER" if over else "ok", verdicts[k][0], k)
-                    self.assertTrue(verdicts[k][1] == 1 or not over)
+        # The verdict of the whole run at each boundary: one limit is the very number that is measured, or one below it, and nothing else can be passed.
+        weigh()
+        for kind in kinds:
+            for less, end, named in ((0, 0, set()), (1, 1, {kind})):
+                with self.subTest(kind=kind, limit=plain[kind][0] - less):
+                    (place / "limits.json").write_text(json.dumps([{**row, "limit": plain[kind][0] - less if row["name"] == kind else 10 ** 12} for row in LIMITS]))
+                    code, said = measure(place / "site", place / "report.json", "weight", place / "limits.json")
+                    self.assertEqual((end, named), (code, set(re.findall(r"^OVER (.+?):", said, re.M))), said[-3000:])
         told = weigh(ask(1, "/large.bin"))          # 1.5 seconds on this line, so the first symbols are there long before
         self.assertAlmostEqual(300000 / 1024, told["bytes to the first symbols"][0] - plain["bytes to the first symbols"][0], delta=2)
         told = weigh("<style>#grid{opacity:0}</style><script>setTimeout(() => document.head.append(Object.assign(document.createElement('style'), {textContent: '#grid{opacity:1!important}'})), 3000)</script>")
@@ -190,8 +197,26 @@ class Slower(unittest.TestCase):
         self.assertGreater(weigh()["first symbols"][0], plain["first symbols"][0] + 300)
         files["index.html"] = files["index.html"].replace(b'aria-label="Wrong"', right)
         cell = re.search(rb'(<a class="cell[^>]*><svg[^>]*>)(.*?)(</svg>)', files["index.html"], re.S)
-        files["index.html"] = files["index.html"].replace(cell[0], cell[1] + b'<path d="M2 2L18 18" stroke="currentColor"/>' + cell[3], 1)     # the right name on another drawing
+        page = files["index.html"]
+        files["index.html"] = page.replace(cell[0], cell[1] + b'<path d="M2 2L18 18" stroke="currentColor"/>' + cell[3], 1)     # the right name on another drawing
         self.assertGreater(weigh()["first symbols"][0], plain["first symbols"][0] + 300)
+
+    def test_any_change_of_a_drawing_is_another_drawing(self):
+        """The sign itself, on the drawings of the SDK: each part of one that is changed or lost, and neither the names of masks nor the way to write an element."""
+        code = (ROOT / "tools/browser/limits.mjs").read_text()
+        sign = re.search(r"^const sign = .*?^};$", code, re.M | re.S)[0]
+        inner = lambda name: re.sub(r"^<svg[^>]*>|</svg>\n$", "", (ROOT / f"symbols/regular/{name}.20.svg").read_text())
+        people, save = inner("People"), inner("Save")
+        self.assertRegex(people, r'mask="url\(#')
+        masks = re.findall(r'id="([^"]+)"', people)
+        same = [people, re.sub(r'(id="|url\(#)', r"\1s7-", people), re.sub(r"<(path|rect)([^>]*)/>", r"<\1\2></\1>", people)]
+        other = [save, re.sub(r'\smask="[^"]*"', "", people), re.sub(r'\smask="[^"]*"', "", people, count=1), people.replace(f"url(#{masks[0]})", "url(#nowhere)", 1), *[people.replace(part, "", 1) for part in re.findall(r'\s[\w-]+="[^"]*"|<(?:path|rect)[^>]*>', people)],
+                 re.sub("L", "l", save, count=1)]
+        said = subprocess.run(["node", "--input-type=module", "-e", sign + " let all = ''; for await (const part of process.stdin) all += part; console.log(JSON.stringify(JSON.parse(all).map(sign)));"], input=json.dumps(same + other), capture_output=True, text=True, timeout=30, check=True)
+        signs = json.loads(said.stdout)
+        self.assertEqual({signs[0]}, set(signs[:len(same)]))
+        self.assertNotIn(signs[0], [s for s, o in zip(signs[len(same):], other) if o != people])
+        self.assertGreater(len(other), 12)
 
 
 if __name__ == "__main__":
