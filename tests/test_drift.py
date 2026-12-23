@@ -646,9 +646,10 @@ class Website(Small):
             self.assertLessEqual({"svg", "html", "react", "vue", "svelte"}, {f["form"] for f in found}, old)
         (self.out / "export.js").write_text(code.replace(end, "\nconst path = KINDS.svg.text; KINDS.svg.text = (d, look) => path(d, look).replace(/L(?=[0-9.]+ )/, 'l');" + end))
         self.assertIn(("Save", "svg"), {(f["symbol"], f["form"]) for f in run()})         # a small l goes on from where it is: another drawing
-        for change, form, what in (("delete KINDS.vue;", "vue", "is not offered"), ("KINDS.angular = {...KINDS.vue};", "angular", "nobody checks it"), ("KINDS.xaml = {...KINDS.xaml, needs: 'c'};", "xaml", "does not ask for its code")):
+        for change, form, what in (("delete KINDS.vue;", "vue", "is not offered"), ("delete KINDS.vue.text;", "vue", "is not made"), ("KINDS.vue.text = () => '';", "vue", "not the drawing"), ("delete KINDS.css.text;", "css", "is not made"), ("delete KINDS.c.text;", "c", "is not made"), ("KINDS.angular = {...KINDS.vue};", "angular", "nobody checks it"), ("KINDS.xaml = {...KINDS.xaml, needs: 'c'};", "xaml", "does not ask for its code")):
             (self.out / "export.js").write_text(code.replace(end, "\n" + change + end))
-            self.assertIn(("every symbol", form), {(f["symbol"], f["form"]) for f in run() if what in f["what"]})
+            told = {f["symbol"] for f in run() if f["form"] == form and what in f["what"]}
+            self.assertTrue("Save" in told if what in ("is not made", "not the drawing") else told == {"every symbol"}, (change, told))
         (self.out / "export.js").write_text(code)
         page = self.out / "icons/Save/index.html"
         page.write_text(re.sub(r'data-code="\w+"', 'data-code="F8FF"', page.read_text()))

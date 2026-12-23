@@ -48,7 +48,8 @@ for (const [name, about] of theirs) {
     const want = {16: read(name, style, 16), 20: read(name, style, 20)}, inner = Object.fromEntries([16, 20].map(n => [n, parts[`${style}-${n}`][at.get(name)] ?? '']));
     /* The character and the C identifier are the ones its page offers, and none when it offers none. */
     const d = {name, style, mirror: about.mirror, inner, code: offers(page, 'code'), c: offers(page, 'c')};
-    for (const [kind, {text, needs}] of Object.entries(KINDS)) if (text && (!needs || d[needs])) { count(kind); for (const size of [16, 20]) {
+    /* What has to be there is asked for, not what the website happens to have. The two pictures come below, in a browser. */
+    for (const kind of [...FORMS.all.filter(k => k !== 'png' && k !== 'ico'), ...(d.c ? FORMS.c : []), ...(d.code ? FORMS.code : [])]) { const text = KINDS[kind]?.text; if (typeof text !== 'function') { fault(name, kind, `${style}: is not made`); continue; } count(kind); for (const size of [16, 20]) {
       let made = '';
       try { made = text(d, {size, colour: '', accent: ACCENT, rtl: false}); } catch (e) { made = String(e); }
       if (kind === 'data') made = decodeURIComponent(made);
