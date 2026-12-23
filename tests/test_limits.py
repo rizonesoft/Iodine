@@ -90,6 +90,17 @@ class Build(Small):
         self.assertEqual(said["bytes"] * 2, double["bytes"])
 
 
+def measure(site, report, *part):
+    """(exit code, what it says) of the measurements, whose browser never outlives them."""
+    done = subprocess.Popen(["node", str(ROOT / "tools/browser/limits.mjs"), str(site), str(ROOT / "symbols"), "--build", str(report), *part], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+        said, _ = done.communicate(timeout=400)
+    finally:
+        if done.poll() is None:
+            os.killpg(done.pid, 9)
+    return done.returncode, said
+
+
 class Slower(unittest.TestCase):
     """The whole website with a fault for each kind of measurement, in a real browser."""
     def test_a_slower_website_is_found_out_by_name(self):
@@ -125,21 +136,51 @@ class Slower(unittest.TestCase):
         report = website.measured(files, batch, 0)
         (place / "report.json").write_text(json.dumps({**report, "ms": 10 ** 9, "memory": 10 ** 12}))
 
-        def run(name="report.json"):
-            done = subprocess.Popen(["node", str(ROOT / "tools/browser/limits.mjs"), str(place / "site"), str(ROOT / "symbols"), "--build", str(place / name)], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
-            try:
-                said, _ = done.communicate(timeout=400)
-            finally:
-                if done.poll() is None:
-                    os.killpg(done.pid, 9)
-            return done.returncode, said
-        code, said = run()
+        code, said = measure(place / "site", place / "report.json")
         over = {line[5:].split(":")[0] for line in said.splitlines() if line.startswith("OVER ")}
         self.assertEqual((1, NAMES), (code, over), said[-4000:])
         (place / "old.json").write_text(json.dumps({**report, "batch": "0" * 12}))
-        code, said = run("old.json")
+        code, said = measure(place / "site", place / "old.json")
         self.assertEqual(1, code)
         self.assertIn("tells of another build", said)
+
+    def test_one_request_a_file_on_its_way_and_drawings_that_come_late_each_count(self):
+        place = Path(tempfile.mkdtemp(prefix="iodine-"))
+        self.addCleanup(shutil.rmtree, place, True)
+        files = website.Site(ROOT, FONTS).build()
+        files["large.bin"] = os.urandom(300000)
+        website.write(files, place / "site")
+        batch = json.loads(files["data/symbols.json"])["batch"]
+
+        def weigh(first="", page=""):
+            """{name: (measured, limit)} with something added to the first page and to one symbol's page."""
+            now = dict(files)
+            for path, text in (("index.html", first), ("icons/Save/index.html", page)):
+                self.assertIn(b"<main", now[path])
+                now[path] = now[path].replace(b"<main", text.encode() + b"<main", 1)
+                (place / "site" / path).write_bytes(now[path])
+            (place / "report.json").write_text(json.dumps(website.measured(now, batch, 0) | {"ms": 5}))
+            _, said = measure(place / "site", place / "report.json", "weight")
+            told = {n: (float(v), float(most)) for n, v, most in re.findall(r"^(?:ok  |OVER) (.+): ([\d.]+) of ([\d.]+) ", said, re.M)}
+            self.assertIn("requests of a symbol's page", told, said[-3000:])
+            return told
+
+        def ask(n, path="/robots.txt"):
+            return "<script>" + "".join(f"fetch('{path}?{k}');" for k in range(n)) + "</script>"
+        plain, kinds = weigh(), ("requests to the first symbols", "requests of the browser", "requests of a symbol's page")
+        for more in sorted({int(plain[k][1] - plain[k][0]) + n for k in kinds for n in (0, 1)}):
+            with self.subTest(more=more):
+                told = weigh(ask(more), ask(more))
+                self.assertEqual({k: plain[k][0] + more for k in kinds}, {k: told[k][0] for k in kinds})
+        told = weigh(ask(1, "/large.bin"))          # 1.5 seconds on this line, so the first symbols are there long before
+        self.assertAlmostEqual(300000 / 1024, told["bytes to the first symbols"][0] - plain["bytes to the first symbols"][0], delta=2)
+        told = weigh("<style>#grid{opacity:0}</style><script>setTimeout(() => document.head.append(Object.assign(document.createElement('style'), {textContent: '#grid{opacity:1!important}'})), 3000)</script>")
+        self.assertGreater(min(told["first symbols"][0], told["first symbols on a phone"][0]), 2500)
+        first = json.loads((ROOT / "symbols/index.json").read_text())[0]["name"].encode()
+        right = b'aria-label="' + first + b'"'
+        self.assertEqual(1, files["index.html"].count(right))
+        files["index.html"] = files["index.html"].replace(right, b'aria-label="Wrong"')         # the page comes with the wrong symbol, and its code puts that right
+        self.assertGreater(weigh()["first symbols"][0], plain["first symbols"][0] + 300)
 
 
 if __name__ == "__main__":

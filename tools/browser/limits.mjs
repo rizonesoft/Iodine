@@ -52,14 +52,15 @@ async function open(path, {view = DESKTOP, slow = false, before} = {}) {
   await line.send('Network.setCacheDisabled', {cacheDisabled: true});
   if (slow) await line.send('Network.emulateNetworkConditions', {offline: false, latency: 150, downloadThroughput: 2e5, uploadThroughput: 1e5});
   if (view === PHONE) await line.send('Emulation.setCPUThrottlingRate', {rate: 4});
-  /* When the first symbols can be seen: the frame after the one in which they stand. */
-  await page.addInitScript(() => {
+  /* When the first symbols can be seen: the frame after the one in which every cell of the window shows its own symbol. */
+  await page.addInitScript(names => {
     const look = () => {
-      const there = [...document.querySelectorAll('#grid .cell svg')].filter(c => c.childElementCount && c.getBoundingClientRect().top < innerHeight && c.checkVisibility()).length;
-      requestAnimationFrame(there > (innerWidth > 800 ? 50 : 20) ? now => { window.symbolsAt = now; window.symbolsThere = there; } : look);
+      const cells = [...document.querySelectorAll('#grid .cell')].filter(c => c.getBoundingClientRect().top < innerHeight), seen = c => { const s = c.querySelector('svg'); return s?.childElementCount && s.checkVisibility({opacityProperty: true, visibilityProperty: true}); };
+      const there = cells.every((c, i) => seen(c) && c.getAttribute('aria-label') === names[i]) ? cells.length : 0;
+      requestAnimationFrame(there > (innerWidth > 800 ? 50 : 20) ? now => { window.symbolsAt = now; } : look);
     };
     requestAnimationFrame(look);
-  });
+  }, symbols.slice(0, 400).map(s => s.name));
   await before?.(page);
   await page.goto(site.address + path, {waitUntil: 'commit'});
   const right = () => assert.deepEqual(faults, [], path);
@@ -84,6 +85,7 @@ parts.weight = async () => {
       /* Everything asked for by then counts whole, also what was still on its way: the same on a fast and on a busy machine. */
       const all = [...asked.values()], until = all[0].from + (began + at) / 1000 - all[0].wall, early = all.filter(a => a.from <= until);
       assert.equal(all[0].url, site.address + '/');
+      assert.ok(early.every(a => a.done), 'an answer did not end');
       weigh('to the first symbols', early);
     }
     await end();
