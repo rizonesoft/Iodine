@@ -38,6 +38,7 @@ title: "TODO-01 -- Iodine"
 | 5 | §5 | Drift detection and repair of everything published | §3, §4 | [x] |
 | 6 | §6 | Speed and resource limits | §3 | [x] |
 | 7 | §7 | Rows of the family list, read and answered here | §5 | [ ] |
+| 8 | §8 | The row of the website in the family list | §7 | [ ] |
 
 ## 1. Copy of the symbols that repairs itself
 
@@ -370,7 +371,9 @@ The operator wants tests of speed and of low resource use in every repository of
 
 ## 7. Rows of the family list, read and answered here
 
-> **Started:** 2026-12-23T08:55:36Z
+> **Started:** 2026-12-23T09:40Z
+
+**Corrected 2026-12-23:** re-planned with `todo-graph.py replan`; the build first began at 2026-12-23T08:55:36Z; its review chain is kept as `docs/reviews/01-symbols/D01-T01-s7-chain1.md`. The first look at the live website showed that the row of the website cannot be kept yet. `live` of the SDK holds every link of a page against `site.json` and reads every file named there. Each symbol's page links to its drawings, so the list needs all 14,568 files, and GitHub Pages answered 429 for 1,287 of the first 2,717, and then to everybody at the operator's address. So the tool here never reads the website, which `tools/live.py` already holds against the build on GitHub, file by file, and the row of the website is §8, which waits for the SDK. The build of this section stands; what it says below is corrected to that.
 
 Impossible SDK keeps one list of what each repository of the family takes from another, `site/family.json`, compares it with `tools/family_sync.py` and shows it on <https://sdk.impossibleos.co/docs/family.html>. Its request (Heliograph 1798015429040723-13b67d, 2026-12-23) asks for three things: the rows that are missing for this repository, a look at the rows in the checks that are here, so that no second list goes its own way, and their daily repair. The operator asked on 2026-12-22 that nothing drifts between the repositories.
 
@@ -385,40 +388,62 @@ What is true on 2026-12-23: the list has 18 rows for Iodine (nine of symbols, ei
 
 - **The repair stays with `sync.yml` and `drift.yml`**, which the request allows. The reusable workflow `program-repair.yml` would take each commit of the SDK's main, also one whose Build is red, and would leave `symbols/sync.json` and `identity/brand.json` behind, so the sync would call its work damaged. Going back costs one workflow file.
 - **Whose word counts.** The SDK's list says what is taken from whom. `family.json` here says how it is looked at and what a repair may write. A new check, `family`, holds one against the other, so neither can go its own way unseen: each copy row of the SDK for Iodine lies in a place of a row here with the same owner; each picture, drawing or font here that a row takes from a member of the family has a row there; each link here is a member there with the same name, short name, address and repository, and each member of the kind `family` but Iodine is linked here.
-- **What each word leads to.** `in step`: nothing. `behind`: the row's own check here repairs it or waits for a green Build of the SDK, so it is told and opens no issue; for the website it means "publish". `changed`, `missing`, `gone`: an issue when the next run says the same, because the run that sees it may repair it itself. `unreachable`, or no answer of the right shape: an issue after a day. Two lists that disagree, or no row at all: an issue at once.
+- **What each word leads to.** `in step`: nothing. `behind`: the row's own check here repairs it or waits for a green Build of the SDK, so it is told and opens no issue. `not looked at`, which `tools/family.py` says of a website and the SDK never says: nothing. `changed`, `missing`, `gone`: an issue when the next run says the same, because the run that sees it may repair it itself. `unreachable`, or no answer of the right shape: an issue after a day. Two lists that disagree, or no row at all: an issue at once.
 - **Only the rows of Iodine are judged**, with the functions `load`, `Family` and `judge`, from a clone of the newest commit with only `tools/` and `site/`. The whole table asks for every repository of the family and is the SDK's own work.
-- **The website names its commit.** The first page carries the address of the commit it was built from in a `meta` element, which nobody sees, so no picture and no design changes. `site.json` holds that commit and the SHA-256 of the files, as the SDK reads it. The drawings under `svg/` are left out of it: the SDK asks for 16 files at once, and GitHub Pages answered "too many requests" after 8,748 files; each of these drawings is also in the ZIP and in the data, which are listed, and the drift run here reads every file at a pace that is allowed.
-- **A commit that changes no page makes the website older than main.** The drift run sees that the published commit is not the newest and publishes again, so the SDK never finds it more than a day and a drift run behind. Cost: at most four publications a day.
+- **The website names its commit.** The first page carries the address of the commit it was built from in a `meta` element, which nobody sees, so no picture and no design changes. `site.json` holds that commit and the SHA-256 of the files, as the SDK reads it. The drawings under `svg/` are left out of it until §8.
 - **The guide.** `docs/use.md` starts with the line the SDK reads, `<!-- page: sources="..." reviewed=... -->`. It is made from `docs/sources.json` by `tools/drift.py --read docs/use.md`, never written by hand, and the check `guides` finds one that differs. `README.md` and `CONTRIBUTING.md` are read here part by part, which that line cannot say, so they get no row.
 - **The pictures of the README and the font get no row**: the pictures need a browser and a built website, which the SDK's tool does not have, and no file here holds a commit of the fonts.
 
 **Corrected 2026-12-23, after the plan review of 08:58 UTC; where these differ from the lines above, these hold:**
 
-- **Exact rows, not coverage.** The rows this repository should have follow from what its tools do: each style of the sync and each of its data files, each file of `identity.FILES`, README.md by `tools/readme.py`, the website, and each guide that carries the line of the SDK. Kind, owner, source and place of these are compared with the rows of the SDK as a whole. A row that is missing, one too many, one that stands twice and one with another source are each told by name.
+- **Exact rows, not coverage.** The rows this repository should have follow from what its tools do: each style of the sync and each of its data files, each file of `identity.FILES`, README.md by `tools/readme.py`, and each guide that carries the line of the SDK. Kind, owner, source and place of these are compared with the rows of the SDK as a whole. A row that is missing, one too many, one that stands twice and one with another source are each told by name.
 - **The day of a guide** stands in its own first line and nowhere else. That line also holds `of=`, twelve characters of the digest of what `docs/sources.json` records for the guide, so a second reading on one day changes the line, and with it the commit the SDK compares with. `--read` writes the guide and the record together, both on the disk before the first is replaced; cut off between the two they disagree, `guides` tells it, and `--read` again puts it right.
 - **Which guides carry the line** is a list in `tools/drift.py`, today `docs/use.md` alone. A listed guide without the line is found, and `--read` puts it in. A guide that is not listed is never given one.
 - **The answer of the SDK's tool.** Both streams go to temporary files and at most 1 MB is read. The environment is a list of what is let through, with a home and a cache in the temporary folder. The process leads a group of its own that is ended as a whole, after success too. No room for that folder is no answer; a folder that cannot be removed is left to the system and stops nothing.
 - **Each relationship has its own memory and its own issue**, "Drift: family: <place>". A finding of `family` is known by its place, whatever words the SDK adds: seen in two runs in a row it becomes an issue, and silence counts its day for each place apart. The other checks keep their one memory for a row.
-- **The order at the end**: the tests, the commit, the push, the publication by `pages.yml`, then `python3 tools/family.py <list>` with the two new rows against the live website, then the pull request. After it is merged the same command without a list judges the 20 rows of the SDK's own main.
+- **The order at the end**: the tests, the commit and the push, then `python3 tools/family.py <list>` with the new row of `docs/use.md`, then the pull request. After it is merged the same command without a list judges the 19 rows of the SDK's own main.
 - **`site.json` is exact**: a test compares its names with the files of the build less `svg/` and itself. The commit of the SDK stays where it is on the page and in the data.
-- **A commit that changes no page** starts no publication by itself. The next drift run finds the older commit, asks for one, and asks no more once the newest is published.
 
 **Build order:**
 
 1. The website names its commit. Done when: a build holds `site.json` and the address.
 2. The check `family` and the line of the guide. Done when: each planted difference is found by name.
-3. Committed, pushed and published, then the rows are sent to the SDK. Done when: `family_sync.py` with these rows says "in step" for each row of Iodine.
+3. Committed and pushed, then the row of the guide is sent to the SDK. Done when: `family_sync.py` with this row says "in step" for each row of Iodine.
 
 - [x] Give `tools/website.py` the commit of its checkout and write it as `<meta name="commit" content="https://github.com/rizonesoft/Iodine/commit/...">` into `index.html` alone. Done when: a build in a checkout names `git rev-parse HEAD`, and `Site` refuses a word that is no full commit. Cheaper substitute: the commit of the SDK, which the page shows already.
 - [x] Write `site.json` in `tools/website.py`: `commit`, and `files` with the SHA-256 of every file of the site but itself and `svg/`, listed in `data/files.json`. Done when: a test finds exactly those names with the digest of each built file, and two builds of one commit are equal. Source: `tools/family_sync.py`, `live`, of Impossible SDK 8a4589b7. Cheaper substitute: a list without digests.
-- [x] Ask the SDK's functions in `tools/family.py`: clone, run `judge` for the rows of Iodine in a process without tokens and with a time limit, and refuse an answer of another shape. Done when: a list the SDK refuses, a clone that fails, a process that runs too long and an answer that is cut off an answer that is too long or whole and of another shape each raise `Unreached`, a planted `GH_TOKEN` and a planted other secret are not in the environment of the process, and a child that hangs is gone afterwards. Cheaper substitute: reading the published page of the family.
+- [x] Ask the SDK's functions in `tools/family.py`: clone, run `judge` for the rows of Iodine in a process without tokens and with a time limit, and refuse an answer of another shape. Done when: a list the SDK refuses, a clone that fails, a process that runs too long an answer that is cut off, one that is too long and one of another shape each raise `Unreached`, a planted `GH_TOKEN` and a planted other secret are not in the environment of the process, a child that hangs is gone afterwards, and a website is "not looked at" while the SDK's function is never called for it. Cheaper substitute: reading the published page of the family.
 - [x] Add the check `family` to `tools/drift.py` and its row to `family.json`. Done when: each word above leads where it should, in a test for each, and over several runs with the memory read back an issue is opened, stays, and is closed for the right place alone. Cheaper substitute: printing the table.
 - [x] Hold the two lists against each other in that check: rows and links. Done when: a row taken away, one more, one twice and one with another source, for each kind, a link with another address and a new member are each found by name. Cheaper substitute: comparing the number of rows.
 - [x] Make the first line of `docs/use.md` in `tools/drift.py --read` and compare it in `guides`. Done when: a line that is missing, a source or a day changed by hand is found, `--read` puts each right and leaves the rest of the text as it is, a second reading on one day after a changed source changes the line, and a guide that is not listed gets none. Source: `tools/site/pages.py`, `DIRECTIVE`, of Impossible SDK. Cheaper substitute: a line written by hand.
-- [ ] Commit, push, publish, and send the rows of the website and of `docs/use.md` to `site/family.json` as a pull request of Impossible SDK. Done when: `tools/family.py` with that list says "in step" for all 20 rows against the live website, both new ones among them, and the pull request holds nothing but the two rows. Cheaper substitute: asking for them in a message.
+- [ ] Commit, push, and send the row of `docs/use.md` to `site/family.json` as a pull request of Impossible SDK. Done when: `tools/family.py` with that list says "in step" for all 19 rows, the new one among them, and the pull request holds nothing but that row. Cheaper substitute: asking for it in a message.
 - [ ] Commit: `family: the SDK's rows are read here, and the website names its commit`
 
-**Test checkpoint:** `python3 -m unittest discover -s tests` exits 0 on GitHub, each planted fault above fails its check by name, and `python3 tools/family.py <list>` names 20 rows, all in step, the website and `docs/use.md` among them.
+**Test checkpoint:** `python3 -m unittest discover -s tests` exits 0 on GitHub, each planted fault above fails its check by name, and `python3 tools/family.py <list>` names 19 rows, all in step, `docs/use.md` among them.
+
+> **Deferred:** the row of the website -> XREF: D01 T01 §8
+
+## 8. The row of the website in the family list
+
+`site/family.json` of Impossible SDK has no row that says which commit <https://iodine.impossibleos.co/> shows. The first page and `site.json` name it since §7. The function `live` of the SDK cannot judge a website of 14,568 files: it reads every file that is named, and GitHub Pages refuses that. The SDK was asked on 2026-12-23 (Heliograph 1798018777441733-68143a) to hold links against all names and to read at most some hundreds of files in one look, on GitHub only. The Need goes away with its answer.
+
+**Phase:** 1
+**Needs:** third-party
+**Surface:** no
+**Threat model:** the one of §7. The website is read by the SDK's own look on GitHub, never from the operator's computer.
+
+**Build order:**
+
+1. `site.json` lists every file. Done when: no link of a page leads outside the list.
+2. An older website is published again. Done when: one question tells it.
+3. The row is sent. Done when: the SDK's look on GitHub says "in step".
+
+- [ ] List every file but itself in `site.json`, in `tools/website.py`, `svg/` too. Done when: a test finds the exact names, and every link of a built page to the website itself is among them. Cheaper substitute: links to drawings that leave the website.
+- [ ] Publish again when the live `site.json` names another commit than the newest of main, in the check `website` of `tools/drift.py`, with one question to the website. Done when: an older commit asks for a publication and the newest asks for none. Cheaper substitute: publishing at every run.
+- [ ] Expect the row in `relations` of `tools/drift.py` and send it to `site/family.json` as a pull request of Impossible SDK. Done when: the SDK's look on GitHub says "in step" for it, and no look from this computer reads more than the first page and `site.json`. Cheaper substitute: a row that is never judged.
+- [ ] Commit: `family: the website has its row in the SDK's list`
+
+**Test checkpoint:** `python3 -m unittest discover -s tests` exits 0 on GitHub, and the page of the family at the SDK shows the website of Iodine as in step.
 
 ## Verification
 

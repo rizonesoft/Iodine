@@ -8,18 +8,19 @@ Format and rules: `todo/README.md`. Run sections with the `process-plan`, `proce
 
 ### Phase 1: Symbols and website
 
-Sections: 7 | Checklist items: 62
+Sections: 8 | Checklist items: 66
 
-| Status | Reference  | Deliverable                                        | Needs | Items |
-| ------ | ---------- | -------------------------------------------------- | ----- | ----- |
-| [x]    | D01 T01 §1 | Copy of the symbols that repairs itself            | none  | 9     |
-| [x]    | D01 T01 §2 | Browser of all symbols                             | none  | 12    |
-| [x]    | D01 T01 §3 | Exports                                            | none  | 10    |
-| [x]    | D01 T01 §4 | README, docs and website address                   | none  | 6     |
-| [x]    | D01 T01 §5 | Drift detection and repair of everything published | none  | 10    |
-| [x]    | D01 T01 §6 | Speed and resource limits                          | none  | 7     |
-| [ ]    | D01 T01 §7 | Rows of the family list, read and answered here    | none  | 8     |
+| Status | Reference  | Deliverable                                        | Needs       | Items |
+| ------ | ---------- | -------------------------------------------------- | ----------- | ----- |
+| [x]    | D01 T01 §1 | Copy of the symbols that repairs itself            | none        | 9     |
+| [x]    | D01 T01 §2 | Browser of all symbols                             | none        | 12    |
+| [x]    | D01 T01 §3 | Exports                                            | none        | 10    |
+| [x]    | D01 T01 §4 | README, docs and website address                   | none        | 6     |
+| [x]    | D01 T01 §5 | Drift detection and repair of everything published | none        | 10    |
+| [x]    | D01 T01 §6 | Speed and resource limits                          | none        | 7     |
+| [ ]    | D01 T01 §7 | Rows of the family list, read and answered here    | none        | 8     |
+| [ ]    | D01 T01 §8 | The row of the website in the family list          | third-party | 4     |
 
-Progress: 6/7 verified sections, 1 ready to run now.
+Progress: 6/8 verified sections, 1 ready to run now.
 
-Checklist: 60/62 items completed (includes Commit items).
+Checklist: 60/66 items completed (includes Commit items).

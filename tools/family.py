@@ -5,6 +5,8 @@
 
 The SDK keeps site/family.json, what each repository takes from another, and tools/family_sync.py, which compares it.
 Both are taken from its newest commit and run in a process of their own, without any token.
+The website is not looked at: the SDK reads every file of it, and GitHub Pages then answers nobody at this address.
+tools/live.py holds it against the build, on GitHub.
 """
 import contextlib
 import json
@@ -19,7 +21,7 @@ from pathlib import Path
 from sync import SDK, Refused, Unreached, parse
 
 ME = "Iodine"
-WORDS = ("in step", "behind", "changed", "missing", "gone", "unreachable")      # family_sync.py has no other for a row
+WORDS = ("in step", "behind", "changed", "missing", "gone", "unreachable", "not looked at")      # all but the last are of family_sync.py
 MOST, PATIENCE = 1 << 20, 600       # bytes of the answer, seconds for all of it
 MEMBER = ("name", "short", "kind", "site", "repository")
 ASK = """
@@ -32,7 +34,7 @@ kin = family_sync.Family(family_sync.load(own or pathlib.Path(sdk) / "site/famil
 rows = [row for row in kin.data["rows"] if row["consumer"] == me]
 kin.open({name for row in rows for name in (row["owner"], me)})
 with ThreadPoolExecutor(4) as pool:
-    said = [[row, *answer] for row, answer in zip(rows, pool.map(kin.judge, rows))]
+    said = [[row, *answer] for row, answer in zip(rows, pool.map(lambda row: ("not looked at", "") if row["kind"] == "live" else kin.judge(row), rows))]
 print(json.dumps({"rows": said, "members": kin.data["members"]}))
 """
 
@@ -123,7 +125,7 @@ def main(words):
         return 2
     for row, word, more in rows:
         print(re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", " ", f"{word:12}{row['kind']:5} {row['to']}  from {row['owner']}{f'  ({more})' if more else ''}"))
-    return 0 if rows and all(word == "in step" for _, word, _ in rows) else 1
+    return 0 if rows and all(word in ("in step", "not looked at") for _, word, _ in rows) else 1
 
 
 if __name__ == "__main__":

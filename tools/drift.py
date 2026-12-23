@@ -202,7 +202,7 @@ def relations():
     sdk, brand, me = sync.SDK.split("/")[1], identity.BRAND.split("/")[1], family.ME
     copies = [(sdk, f"icons/{p}", f"symbols/{p}") for p in (*sync.STYLES, *(f"more/{s}" for s in sync.STYLES), *sync.DATA)]
     copies += [(brand, f"{identity.PLACE}/{there}", f"identity/{name}") for name, there in identity.FILES.items()]
-    return {("copy", *c, "") for c in copies} | {("made", me, "tools/readme.py", "README.md", ""), ("live", me, None, HOME, "")} | {("docs", me, None, guide, "") for guide in LINED}
+    return {("copy", *c, "") for c in copies} | {("made", me, "tools/readme.py", "README.md", "")} | {("docs", me, None, guide, "") for guide in LINED}
 
 
 def of_family(at):
@@ -218,8 +218,8 @@ def of_family(at):
     for row, word, more in rows:
         what = f"{row['to']} is {word}, says Impossible SDK{f' ({more})' if more else ''}"
         if word == "behind":        # the row of its own here repairs it, or tells for what it waits
-            found.append(Found("behind", what, "publish" if row["kind"] == "live" else "wait", row["to"]))
-        elif word != "in step":     # this very run may put it right
+            found.append(Found("behind", what, "wait", row["to"]))
+        elif word not in ("in step", "not looked at"):     # this very run may put it right
             found.append(Found("unreachable" if word == "unreachable" else "changed", what, "" if word == "unreachable" else "again", row["to"]))
     ours = {(m["name"], m["short"], m["address"], f"https://github.com/{m['repository']}") for m in readme.family(at.root)}
     theirs = {(m["name"], m["short"], m["site"], m["repository"]) for m in members if m["kind"] == "family" and m["short"] != family.ME}

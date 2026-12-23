@@ -33,7 +33,7 @@ class Family:
         %s
         return "in step", ""
 '''
-LIVE = next(i for i, r in enumerate(ROWS) if r["kind"] == "live")
+LIVE = {"kind": "live", "owner": "Iodine", "consumer": "Iodine", "to": "https://iodine.impossibleos.co/"}
 
 
 class Asked(unittest.TestCase):
@@ -60,6 +60,12 @@ class Asked(unittest.TestCase):
         own = self.temp / "own.json"
         own.write_text(json.dumps({**self.data, "rows": ROWS[:2]}))
         self.assertEqual(2, len(self.ask(own=own)[0]))
+
+    def test_the_website_is_never_read_from_here(self):
+        """The SDK's look reads thousands of files. On 2026-12-23 GitHub then answered nobody at this address."""
+        rows, _ = self.ask(f"open({str(self.temp / 'judged')!r}, 'a').write(row['kind'] + '\\n')", rows=[ROWS[0], LIVE])
+        self.assertEqual([[ROWS[0], "in step", ""], [LIVE, "not looked at", ""]], rows)
+        self.assertEqual("copy\n", (self.temp / "judged").read_text())
 
     def test_no_secret_goes_with_it(self):
         with mock.patch.dict(os.environ, {"GH_TOKEN": "t0ken", "SOMETHING": "t0ken", "PYTHONPATH": "/t0ken"}):
@@ -130,7 +136,7 @@ class Asked(unittest.TestCase):
                 self.fail(f"{pid} still runs")
 
     def test_the_table_is_told_and_only_a_whole_one_is_good(self):
-        for word, code in (("in step", 0), ("behind", 1)):
+        for word, code in (("in step", 0), ("not looked at", 0), ("behind", 1)):
             with mock.patch.object(family, "ask", return_value=([[ROWS[0], word, "a\x1b[2Jb"]], [])), contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(code, family.main([]))
             self.assertIn(word, out.getvalue())
@@ -148,10 +154,10 @@ class Compared(Whole):
 
     def test_equal_lists_say_nothing(self):
         self.assertEqual([], self.look())
-        self.assertEqual(20, len(ROWS))
+        self.assertEqual(19, len(ROWS))
 
     def test_a_row_of_each_kind_that_is_gone_or_another_one_is_named(self):
-        for kind in ("copy", "made", "live", "docs"):
+        for kind in ("copy", "made", "docs"):
             at = next(i for i, r in enumerate(ROWS) if r["kind"] == kind)
             to = ROWS[at]["to"]
             (gone,) = self.look(lambda rows, _: rows.pop(at))
@@ -166,7 +172,9 @@ class Compared(Whole):
             self.assertEqual({"person"}, {f.how for f in (gone, other, missing, twice, weaker)})
         (more,) = self.look(lambda rows, _: rows.append([{"kind": "copy", "owner": "ImpossibleBrand", "consumer": "Iodine", "from": "a.png", "to": "b.png"}, "in step", ""]))
         self.assertIn("nothing here does: b.png", more.what)
-        self.assertEqual(20, len(self.look(lambda rows, _: rows.clear())))
+        (live,) = self.look(lambda rows, _: rows.append([LIVE, "not looked at", ""]))
+        self.assertIn("nothing here does: https://iodine", live.what)
+        self.assertEqual(19, len(self.look(lambda rows, _: rows.clear())))
 
     def test_the_links_are_those_of_the_family(self):
         found = self.look(lambda _, members: members[0].update(site="https://other.example/"))
@@ -176,20 +184,10 @@ class Compared(Whole):
         self.assertIn("Impossible New", new.what)
 
     def test_where_each_word_leads(self):
-        for word, at, state, how in (("behind", 0, "behind", "wait"), ("behind", LIVE, "behind", "publish"), ("changed", 0, "changed", "again"), ("missing", LIVE, "changed", "again"), ("gone", 0, "changed", "again"), ("unreachable", 0, "unreachable", "")):
+        for word, at, state, how in (("behind", 0, "behind", "wait"), ("changed", 0, "changed", "again"), ("missing", 1, "changed", "again"), ("gone", 0, "changed", "again"), ("unreachable", 0, "unreachable", "")):
             (found,) = self.look(lambda rows, _: rows[at].__setitem__(slice(1, 3), [word, "why"]))
             self.assertEqual((state, how, ROWS[at]["to"]), (found.state, found.how, found.key))
             self.assertIn(f"is {word}, says Impossible SDK (why)", found.what)
-
-    def test_an_older_website_is_published_until_the_newest_stands_there(self):
-        out = self.temp / "output"
-        for word, asked in (("behind", "yes"), ("in step", "")):
-            rows = [[r, word if i == LIVE else "in step", ""] for i, r in enumerate(ROWS)]
-            self.at.kin = lambda: (rows, MEMBERS)
-            out.write_text("")
-            with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(out)}), contextlib.redirect_stdout(io.StringIO()):
-                drift.main(["--repair"], self.at)
-            self.assertIn(f"publish={asked}\n", out.read_text())
 
     def runs(self):
         """(issues by title, run): each run is on a new machine, and only the file of the memory comes with it."""
