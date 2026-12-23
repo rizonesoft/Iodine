@@ -265,13 +265,18 @@ class Family(unittest.TestCase):
     def test_what_only_looks_like_a_link(self):
         for text in ('<!-- <a href="https://iodine.impossibleos.co/">I</a> -->', '<img src="https://iodine.impossibleos.co/">', '<a href="https://iodine.impossibleos.co.example/">I</a>',
                      '<a href="http://iodine.impossibleos.co/">I</a>', '<a href="https://github.com/rizonesoft/Iodine2">I</a>', '<a href="https://[">x</a>',
-                     *(f'<{tag}><p><a href="https://iodine.impossibleos.co/">I</a></{tag}>' for tag in live.Links.INERT),
-                     '<template/><a href="https://iodine.impossibleos.co/">I</a></template>'):
+                     *(around % '<a href="https://iodine.impossibleos.co/">I</a>' for around in (
+                         *(f"<{tag}><p>%s</p></{tag}>" for tag in "template noscript textarea title iframe select dialog button object svg script style unheardof".split()),
+                         "<template/>%s</template>", "<svg><g/>%s</svg>", "<svg><template></svg>%s", "<div><template></div>%s</template>", "<div inert><p>%s</div>", "<div hidden>%s</div>", "<div HIDDEN=until-found>%s</div>", "<nav popover>%s</nav>",
+                         '<div style="color:red; Display : none">%s</div>', '<p style="visibility:hidden">%s</p>'))):
             with self.subTest(text):
                 self.assertEqual("no link", self.said("", text)[1])
 
     def test_a_link_after_an_inert_part_counts(self):
-        self.assertEqual("links here", self.said("", '<template><a href="/x">x</a></template><a href="https://iodine.impossibleos.co/">I</a>')[1])
+        for before in ('<template><a href="/x">x</a></template>', "<!doctype html><html><head><title>x</title><meta charset=utf-8><link rel=icon><body>", "<ul><li>one<li>", "<div hidden><p>x</div>",
+                       "<svg><path/></svg>", "<svg><g><path></svg>", "<svg/>", "<img hidden><br/>", "<script>'<div hidden>'</script>", "<div><p style='color:red'>", "<x-table><table><tr><td>", "</div></p>", "<details><summary>"):
+            with self.subTest(before):
+                self.assertEqual("links here", self.said("", before + '<a href="https://iodine.impossibleos.co/">I</a>')[1])
 
     def test_a_readme_has_the_same_limits(self):
         with tempfile.TemporaryDirectory() as place, mock.patch.dict(os.environ, {"PATH": f"{place}:{os.environ['PATH']}"}), mock.patch.object(live, "LONGEST", 2):
@@ -304,6 +309,8 @@ class Family(unittest.TestCase):
                 ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: /more\r\nContent-Length: 4000000\r\n\r\n" + b"x" * 4_000_000)
             elif path == "/more":
                 ask.sendall(ok + b"Content-Length: 4000000\r\n\r\n" + b"x" * 4_000_000)
+            elif path == "/heads":                    # the page fits, and its head is what is too much
+                ask.sendall(ok + b"X-Head: " + b"x" * 60_000 + b"\r\nContent-Length: 4950000\r\n\r\n" + b"x" * 4_950_000)
             elif path == "/slowly":                   # four steps in time, and all of them not
                 time.sleep(.9)
                 ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: /slowly\r\nContent-Length: 0\r\n\r\n")
@@ -321,7 +328,7 @@ class Family(unittest.TestCase):
         home = served(self, answer).rstrip("/")
         self.assertEqual("here", live.read(home + "/on", "http"))
         with mock.patch.object(live, "LONGEST", 3):
-            for path, said in {"/away": "leads to", "/round": "on and on", "/long": "maximum", "/longer": "maximum", "/cut": "", "/slow": "timed out", "/slowly": "timed out", "/much": "maximum"}.items():
+            for path, said in {"/away": "leads to", "/round": "on and on", "/long": "maximum", "/longer": "maximum", "/cut": "", "/slow": "timed out", "/slowly": "timed out", "/much": "maximum", "/heads": "maximum"}.items():
                 start = time.monotonic()
                 with self.subTest(path), self.assertRaisesRegex(OSError, "(?i)" + said):
                     live.read(home + path, "http")

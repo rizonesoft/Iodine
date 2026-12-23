@@ -106,25 +106,42 @@ def settled(folder, home=HOME, gone=(), wait=0, again=lambda wrong: bool(wrong),
 
 
 class Links(HTMLParser):
-    """The links a reader can follow: what stands in one of INERT is no part of the page."""
-    INERT = ("template", "noscript", "textarea", "title", "iframe")
+    """The links the HTML of a page offers a reader. One counts only when every element around it is ORDINARY or of a kind of
+    its own (its name has a hyphen) and nothing says that it is hidden: what is not known here holds no link. What a style sheet
+    or a script does with the page later is not asked."""
+    ORDINARY = set("html head body header nav main section article aside footer search div p a ul ol li dl dt dd table caption thead tbody tfoot tr td th span strong b em i u s small "
+                   "sup sub mark code pre q cite abbr time address center figure figcaption blockquote h1 h2 h3 h4 h5 h6 hgroup details summary form fieldset label".split())
+    DRAWING = ("svg", "math")
+    TABLE = ("table", "caption", "thead", "tbody", "tfoot", "tr", "td", "th")
+    WALLS = ("object", "select", "marquee", "table", "caption", "td", "th")
+    EMPTY = set("area base br col embed hr img input link meta source track wbr".split())
 
     def __init__(self):
         super().__init__()
-        self.found, self.inert = set(), []
+        self.found, self.around = set(), []         # around: (element, does it let a link through)
 
     def handle_starttag(self, tag, attrs):
-        if tag in self.INERT:
-            self.inert.append(tag)
-        elif tag == "a" and not self.inert and dict(attrs).get("href"):
-            self.found.add(dict(attrs)["href"].strip())
+        if tag in self.EMPTY:
+            return
+        attrs = dict(attrs)
+        hidden = {"hidden", "inert", "popover"} & set(attrs) or re.search(r"display\s*:\s*none|visibility\s*:\s*hidden", attrs.get("style") or "", re.I)
+        self.around.append((tag, not hidden and (tag in self.ORDINARY or "-" in tag)))
+        if tag == "a" and attrs.get("href") and all(open for _, open in self.around):
+            self.found.add(attrs["href"].strip())
 
-    handle_startendtag = handle_starttag        # HTML knows no <template/>: the slash is ignored and the part is open
+    def handle_startendtag(self, tag, attrs):
+        """HTML ignores the slash of <template/>, the element is open; a drawing knows it."""
+        if tag not in self.DRAWING and not any(name in self.DRAWING for name, _ in self.around):
+            self.handle_starttag(tag, attrs)
 
     def handle_endtag(self, tag):
-        if tag in self.inert:
-            while self.inert.pop() != tag:
-                pass
+        for at in range(len(self.around) - 1, -1, -1):
+            name, _ = self.around[at]
+            if name == tag:
+                del self.around[at:]
+                return
+            if name == "template" or name in self.WALLS and tag not in self.TABLE:       # nothing in it ends what is around it
+                return
 
 
 def ours(address):
@@ -163,9 +180,11 @@ def read(address, proto="https"):
     end, left, home = time.monotonic() + LONGEST, MOST, urlsplit(address).netloc
     for _ in range(4):
         body, said = bounded(end, left, "curl", "--silent", "--show-error", "--proto", f"={proto}", "--user-agent", "iodine-live",
-                             "--write-out", "%{stderr}%{http_code} %{redirect_url}", "--", address)
-        left -= len(body)
-        status, _, new = said.partition(" ")
+                             "--write-out", "%{stderr}%{http_code} %{size_header} %{redirect_url}", "--", address)
+        status, head, new = said.split(" ", 2)
+        left -= len(body) + int(head)
+        if left < 0:
+            raise OSError(f"more than the maximum of {MOST} bytes in all")
         if status == "200":
             return body.decode("utf-8", "replace")
         if status not in ("301", "302", "303", "307", "308"):
