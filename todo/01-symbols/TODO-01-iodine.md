@@ -235,7 +235,9 @@ The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns 
 
 ## 5. Drift detection and repair of everything published
 
-> **Started:** 2026-12-23T02:21Z
+> **Started:** 2026-12-23T02:30Z
+
+**Corrected 2026-12-23:** re-planned with `todo-graph.py replan`; the build first began at 2026-12-23T02:21Z; its review chain is kept as `docs/reviews/01-symbols/D01-T01-s5-chain2.md`. That plan review had read the commit before this section's new start, so it could not begin a chain; its twelve findings are answered in the code and in the list below.
 
 **Corrected 2026-12-23:** re-planned with `todo-graph.py replan`; the build first began at 2026-12-22T23:20:01Z; its review chain is kept as `docs/reviews/01-symbols/D01-T01-s5-chain1.md`. The build stands and was reviewed as complete; its one round had run without the design lens, which a section with a surface needs. So the review runs again over the same build, with that lens. What this section shows people is: the words about the font on a symbol's page and in the panel, the filter "In the Iodine font" with its four choices in one row, and the issue for a drift.
 
