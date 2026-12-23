@@ -37,7 +37,7 @@ title: "TODO-01 -- Iodine"
 | 4 | §4 | README, docs and website address | §2 | [x] |
 | 5 | §5 | Drift detection and repair of everything published | §3, §4 | [x] |
 | 6 | §6 | Speed and resource limits | §3 | [x] |
-| 7 | §7 | Rows of the family list, read and answered here | §5 | [ ] |
+| 7 | §7 | Rows of the family list, read and answered here | §5 | [x] |
 | 8 | §8 | The row of the website in the family list | §7 | [ ] |
 
 ## 1. Copy of the symbols that repairs itself
@@ -417,11 +417,14 @@ What is true on 2026-12-23: the list has 18 rows for Iodine (nine of symbols, ei
 - [x] Hold the two lists against each other in that check: rows and links. Done when: a row taken away, one more and one with another source, for each kind, a link with another address and a new member are each found by name, and two links that differ open two issues that close apart. Cheaper substitute: comparing the number of rows.
 - [x] Make the first line of `docs/use.md` in `tools/drift.py --read` and compare it in `guides`. Done when: a line that is missing, a source or a day changed by hand is found, `--read` puts each right and leaves the rest of the text as it is, a second reading on one day after a changed source is the newest one by the questions the SDK asks git, an example of the line in the text stays, and a guide that is not listed gets none. Source: `tools/site/pages.py`, `DIRECTIVE`, of Impossible SDK. Cheaper substitute: a line written by hand.
 - [x] Commit, push, and send the row of `docs/use.md` to `site/family.json` as a pull request of Impossible SDK. Done when: `tools/family.py` with that list says "in step" for all 19 rows, the new one among them, and the pull request holds nothing but that row. Cheaper substitute: asking for it in a message.
-- [ ] Commit: `family: the SDK's rows are read here, and the website names its commit`
+- [x] Commit: `family: the SDK's rows are read here, and the website names its commit`
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0 on GitHub, each planted fault above fails its check by name, and `python3 tools/family.py <list>` names 19 rows, all in step, `docs/use.md` among them.
 
 > **Deferred:** the row of the website -> XREF: D01 T01 §8
+
+> **Verified:** 2026-12-23 | §7 | 6bc80a80fa59562fa604b0b6cee046ca635e40ea
+> **Review:** `docs/reviews/d01-t01-s7.json`
 
 ## 8. The row of the website in the family list
 

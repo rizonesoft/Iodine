@@ -18,9 +18,9 @@ Sections: 8 | Checklist items: 67
 | [x]    | D01 T01 §4 | README, docs and website address                   | none        | 6     |
 | [x]    | D01 T01 §5 | Drift detection and repair of everything published | none        | 10    |
 | [x]    | D01 T01 §6 | Speed and resource limits                          | none        | 7     |
-| [ ]    | D01 T01 §7 | Rows of the family list, read and answered here    | none        | 8     |
+| [x]    | D01 T01 §7 | Rows of the family list, read and answered here    | none        | 8     |
 | [ ]    | D01 T01 §8 | The row of the website in the family list          | third-party | 5     |
 
-Progress: 6/8 verified sections, 1 ready to run now.
+Progress: 7/8 verified sections, 0 ready to run now.
 
-Checklist: 61/67 items completed (includes Commit items).
+Checklist: 62/67 items completed (includes Commit items).
