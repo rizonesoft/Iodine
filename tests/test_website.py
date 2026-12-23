@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
 from urllib.parse import unquote, urldefrag, urljoin
@@ -59,6 +60,23 @@ class Small(unittest.TestCase):
         return website.Site(self.root, fonts, MADE_OF).build()
 
 
+def nowhere(files, home="https://iodine.impossibleos.co/"):
+    """{(page, address)} of the links inside the website to what site.json does not name, read as Impossible SDK reads them."""
+    named, found = set(json.loads(files["site.json"])["files"]), set()
+
+    class Marks(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            found.update((page, link) for key, value in attrs if key in ("href", "src") and value
+                         and (link := urldefrag(urljoin(home + page, value))[0].partition("?")[0]).startswith(home))
+    for page, data in files.items():
+        if page.endswith(".html"):
+            Marks().feed(data.decode())
+
+    def there(path):
+        return {f"{path}index.html"} if path.endswith("/") or not path else {path, f"{path}.html", f"{path}/index.html"}
+    return {(page, link) for page, link in found if not there(unquote(link.removeprefix(home))) & named}
+
+
 class Commit(Small):
     def test_the_first_page_and_the_list_name_the_commit(self):
         files = self.build()
@@ -76,14 +94,11 @@ class Commit(Small):
         self.assertEqual(of_sdk, json.loads(files["data/symbols.json"])["commit"])
 
     def test_every_link_inside_the_website_is_in_the_list(self):
-        """As Impossible SDK reads the pages: a link to a file that is not named leads nowhere for it."""
         files = self.build()
-        named, home = set(json.loads(files["site.json"])["files"]), "https://iodine.impossibleos.co/"
-        inside = {(page, link) for page, data in files.items() if page.endswith(".html") for href in re.findall(r'\shref=(?:"([^"]*)"|([^\s>]+))', data.decode())
-                  if (link := urldefrag(urljoin(home + page, html.unescape(href[0] or href[1])))[0].partition("?")[0]).startswith(home)}
-        self.assertTrue(any("/svg/accent/ActionCenter.20.svg" in link for _, link in inside))
-        lost = [(page, link) for page, link in inside if not {(path := unquote(link.removeprefix(home))) or "index.html", f"{path}index.html" if path.endswith("/") else f"{path}/index.html"} & named]
-        self.assertEqual([], lost)
+        self.assertIn(b"/svg/accent/ActionCenter.20.svg", files["icons/ActionCenter/index.html"])
+        self.assertEqual(set(), nowhere(files))
+        files["404.html"] += b'<a href = "/missing">a</a><img src="/gone"><a href="/icons">b</a><a href="/404">c</a>'
+        self.assertEqual({("404.html", "https://iodine.impossibleos.co/missing"), ("404.html", "https://iodine.impossibleos.co/gone")}, nowhere(files))
 
     def test_a_build_names_the_commit_of_its_checkout(self):
         git(self.root, "init", "-q")

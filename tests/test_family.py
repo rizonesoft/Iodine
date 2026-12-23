@@ -93,7 +93,7 @@ class Asked(unittest.TestCase):
         with mock.patch.object(family.tempfile, "TemporaryDirectory", side_effect=OSError(28, "No space left on device")), self.assertRaisesRegex(Unreached, "No space"):
             self.ask()
         for said in (None, [], {"rows": []}, {"rows": [[]], "members": MEMBERS}, {"rows": [[{**ROWS[0], "consumer": "Sudoku"}, "in step", ""]], "members": MEMBERS}, {"rows": [[ROWS[0], ["in step"], ""]], "members": MEMBERS},
-                     {"rows": [[ROWS[0], "not looked at", ""]], "members": MEMBERS}, {"rows": [[LIVE, "in step", ""]], "members": MEMBERS},
+                     {"rows": [[ROWS[0], "not looked at", ""]], "members": MEMBERS}, {"rows": [[LIVE, "in step", ""]], "members": MEMBERS}, {"rows": [[LIVE | {"from": []}, "not looked at", ""]], "members": MEMBERS}, {"rows": [[LIVE | {"from": None}, "not looked at", ""]], "members": MEMBERS},
                      {"rows": [[ROWS[0], "in step", ""]], "members": []}, {"rows": [[{k: v for k, v in ROWS[0].items() if k != "from"}, "in step", ""]], "members": MEMBERS}):
             with self.assertRaises(Unreached, msg=said):
                 family.shaped(said)
