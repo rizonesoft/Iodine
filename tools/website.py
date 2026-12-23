@@ -21,8 +21,8 @@ from html import escape
 from pathlib import Path
 
 import font
-from readme import family, source
-from sync import SDK, Refused, blob, digest, discard, exchange, file_of, parse, rows
+from readme import HERE, family, source
+from sync import SDK, Refused, blob, digest, discard, exchange, file_of, parse, rows, run
 
 ROOT = Path(__file__).resolve().parent.parent
 HOME = "https://iodine.impossibleos.co"
@@ -39,8 +39,10 @@ def compact(value):
 
 
 class Site:
-    def __init__(self, root, fonts):
-        self.root, self.fonts, self.files = root, fonts, {}
+    def __init__(self, root, fonts, made_of):
+        if not re.fullmatch(r"[0-9a-f]{40}", made_of):
+            raise Refused(f"the website is made of a commit, not of {made_of!r}")
+        self.root, self.fonts, self.made_of, self.files = root, fonts, made_of, {}
         top = root / "symbols"
         data = {name: (top / name).read_bytes() for name in ("index.json", "manifest.json", "legacy-aliases.json", "moved.json", "sync.json")}
         read = {name: parse(content, name) for name, content in data.items()}
@@ -168,7 +170,8 @@ class Site:
                           for v, t, n in [("", "All roles", total)] + [(r, r.capitalize(), counts[r]) for r in sorted(counts)])
         self.page("", "Impossible Iodine: the symbols of Impossible OS", f"Find any of {number} symbols by name, meaning or code point and see its pixels. Drawn for 16 and for 20 pixels, in Regular, Filled and Accent.",
                   self.fill(self.templates["browser.html"], roles=roles, count=number, first="".join(self.cell(s["name"], 20, 40) for s in self.symbols[:FIRST]),
-                            commit=self.commit, short=self.commit[:8], font=self.asset, release=self.fonts["release"], version=self.fonts["release"].removeprefix("v")))
+                            commit=self.commit, short=self.commit[:8], font=self.asset, release=self.fonts["release"], version=self.fonts["release"].removeprefix("v")),
+                  f'<meta name="commit" content="https://github.com/{HERE}/commit/{self.made_of}">\n')
         plain = '<main class="page" id="main" tabindex="-1">{}</main>'
         for s, related in self.related():
             says = s["meaning"][:1].upper() + s["meaning"][1:].rstrip(".")
@@ -207,7 +210,10 @@ class Site:
         self.files["sitemap.xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                      + "".join(f"<url><loc>{HOME}/{a}</loc></url>\n" for a in addresses) + "</urlset>\n").encode()
         self.links()
-        self.files["data/files.json"] = compact(sorted([*self.files, "data/files.json"]))     # tells the next publication what has to go
+        self.files["data/files.json"] = compact(sorted([*self.files, "data/files.json", "site.json"]))     # tells the next publication what has to go
+        # Impossible SDK reads this, and then every file named in it, sixteen at once. GitHub Pages refuses that for all of svg/,
+        # whose drawings are in the ZIP and in data/ too.
+        self.files["site.json"] = compact({"commit": self.made_of, "files": {name: digest(data) for name, data in sorted(self.files.items()) if not name.startswith("svg/")}})
         return self.files
 
     def whole(self, licence):
@@ -297,7 +303,7 @@ def main():
         fonts = parse(given.font.read_bytes(), str(given.font)) if given.font else font.coverage()
         if given.measure:
             given.measure.unlink(missing_ok=True)       # a build that stops leaves no report of an older one
-        site = Site(ROOT, fonts)
+        site = Site(ROOT, fonts, run("git", "rev-parse", "HEAD", cwd=ROOT).decode().strip())
         files = site.build()
         write(files, given.out.absolute())
         if given.measure:

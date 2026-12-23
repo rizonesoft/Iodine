@@ -1,3 +1,4 @@
+<!-- page: sources="site/export.js,symbols/regular/Save.20.svg" reviewed=2026-12-23 of=72b3b69238b5 -->
 # How to use a symbol
 
 Find a symbol at <https://iodine.impossibleos.co>, open it, and choose under "As" what you need. "Copy" puts it on the clipboard and "Save" gives a file. Everything is made in your own browser.

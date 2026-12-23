@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from test_website import FONTS, ROOT, Small
+from test_website import FONTS, MADE_OF, ROOT, Small
 import website
 
 NAMES = {
@@ -106,7 +106,7 @@ class Slower(unittest.TestCase):
     def test_a_slower_website_is_found_out_by_name(self):
         place = Path(tempfile.mkdtemp(prefix="iodine-"))
         self.addCleanup(shutil.rmtree, place, True)
-        site = website.Site(ROOT, FONTS)
+        site = website.Site(ROOT, FONTS, MADE_OF)
         files = site.build()
 
         def add(path, text, before=b""):
@@ -147,7 +147,7 @@ class Slower(unittest.TestCase):
     def test_one_request_a_file_on_its_way_and_drawings_that_come_late_each_count(self):
         place = Path(tempfile.mkdtemp(prefix="iodine-"))
         self.addCleanup(shutil.rmtree, place, True)
-        files = website.Site(ROOT, FONTS).build()
+        files = website.Site(ROOT, FONTS, MADE_OF).build()
         files["large.bin"] = os.urandom(300000)
         website.write(files, place / "site")
         batch = json.loads(files["data/symbols.json"])["batch"]

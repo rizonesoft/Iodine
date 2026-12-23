@@ -75,7 +75,7 @@ A symbol has Filled or Accent only where it means something.
 | Iodine font | [Impossible Fonts](https://github.com/rizonesoft/ImpossibleFonts) |
 | Website, search and exports | Here |
 
-This repository copies the drawings and never changes them. See [how to report a symbol](CONTRIBUTING.md).
+This repository copies the drawings and never changes them. What each repository of the family takes from another, and whether it is up to date, stands on [the page of the family](https://sdk.impossibleos.co/docs/family.html). See [how to report a symbol](CONTRIBUTING.md).
 
 ## Licence
 

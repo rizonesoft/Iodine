@@ -18,6 +18,7 @@ import font
 import website
 from sync import Refused, blob, digest, file_of
 
+MADE_OF = "a" * 40
 FONTS = {"release": "v9.9", "codes": {"E74E": ["Save"], "E700": ["GlobalNavButton", "GlobalNavigationButton"]}, "from": {"E74E": "Save"},
          "drawings": {"Save": blob((ROOT / "symbols/regular/Save.20.svg").read_bytes())}}
 NEEDED = ("GlobalNavButton", "Brightness", "QuietHours", "Search", "ChevronLeft", "ChevronRight", "Cancel", "Save", "SaveAs", "ActionCenter")
@@ -52,7 +53,28 @@ class Small(unittest.TestCase):
         (self.root / "symbols" / name).write_text(json.dumps(value))
 
     def build(self, fonts=FONTS):
-        return website.Site(self.root, fonts).build()
+        return website.Site(self.root, fonts, MADE_OF).build()
+
+
+class Commit(Small):
+    def test_the_first_page_and_the_list_name_the_commit(self):
+        files = self.build()
+        mark = f"https://github.com/rizonesoft/Iodine/commit/{MADE_OF}".encode()
+        self.assertEqual({"index.html"}, {name for name, data in files.items() if mark in data})
+        said = json.loads(files["site.json"])
+        self.assertEqual(MADE_OF, said["commit"])
+        self.assertEqual({name: digest(data) for name, data in files.items() if name != "site.json" and not name.startswith("svg/")}, said["files"])
+        self.assertEqual(sorted(files), json.loads(files["data/files.json"]))
+        of_sdk = json.loads((self.root / "symbols/sync.json").read_text())["commit"]
+        self.assertIn(of_sdk.encode(), files["index.html"])
+        self.assertEqual(of_sdk, json.loads(files["data/symbols.json"])["commit"])
+
+    def test_another_commit_changes_these_two_files_alone_and_no_commit_is_refused(self):
+        first, second = self.build(), website.Site(self.root, FONTS, "b" * 40).build()
+        self.assertEqual({"index.html", "site.json"}, {name for name in first if first[name] != second[name]})
+        for word in ("", "main", "a" * 12, "A" * 40, "a" * 41):
+            with self.assertRaisesRegex(Refused, "a commit"):
+                website.Site(self.root, FONTS, word)
 
 
 class Pages(Small):
@@ -107,7 +129,7 @@ class Pages(Small):
         self.assertEqual([3, 1, 0], [table[n][7] for n in ("Save", "GlobalNavButton", "SaveAs")])
         for name, words in (("Save", "This drawing, in 9.9"), ("GlobalNavButton", "Another drawing, in 9.9"), ("SaveAs", "Not in the font")):
             self.assertIn(f"<dd>{words}</dd>", files[f"icons/{name}/index.html"].decode())
-        older = website.Site(self.root, {**FONTS, "drawings": {"Save": "0" * 40}}).build()
+        older = website.Site(self.root, {**FONTS, "drawings": {"Save": "0" * 40}}, MADE_OF).build()
         self.assertIn("<dd>An older drawing, in 9.9</dd>", older["icons/Save/index.html"].decode())
         self.assertIn('data-shows="older"', older["icons/Save/index.html"].decode())
         self.assertEqual(2, next(s for s in json.loads(older["data/symbols.json"])["symbols"] if s[0] == "Save")[7])
@@ -130,16 +152,16 @@ class Pages(Small):
             self.assertIn('data-font="https://github.com/rizonesoft/ImpossibleFonts/releases/download/v9.9/iodine.zip"', page)
 
     def test_a_change_of_anything_is_another_batch(self):
-        first = website.Site(self.root, FONTS).batch
+        first = website.Site(self.root, FONTS, MADE_OF).batch
         (self.root / "site/words.json").write_text("{}")
-        second = website.Site(self.root, FONTS).batch
-        self.assertEqual(3, len({first, second, website.Site(self.root, {**FONTS, "release": "v9.10"}).batch}))
+        second = website.Site(self.root, FONTS, MADE_OF).batch
+        self.assertEqual(3, len({first, second, website.Site(self.root, {**FONTS, "release": "v9.10"}, MADE_OF).batch}))
 
     def test_the_family_alone_changes_every_header_and_the_batch(self):
-        first, family = website.Site(self.root, FONTS), self.root / "family.json"
+        first, family = website.Site(self.root, FONTS, MADE_OF), self.root / "family.json"
         self.assertIn('<a href="https://fonts.impossibleos.co/" title="Impossible Fonts">Fonts</a>', first.build()["index.html"].decode())
         family.write_text(family.read_text().replace("https://fonts.impossibleos.co/", "https://type.impossibleos.co/"))
-        second = website.Site(self.root, FONTS)
+        second = website.Site(self.root, FONTS, MADE_OF)
         files = second.build()
         self.assertNotEqual(first.batch, second.batch)
         for page in ("index.html", "404.html", "icons/Save/index.html"):
@@ -169,7 +191,7 @@ class Brand(Small):
 
 class Drawings(unittest.TestCase):
     def test_every_drawing_is_that_of_the_copy(self):
-        site = website.Site(ROOT, FONTS)
+        site = website.Site(ROOT, FONTS, MADE_OF)
         site.data()
         table = json.loads(site.files["data/symbols.json"])["symbols"]
         seen = 0

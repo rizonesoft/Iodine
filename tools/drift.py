@@ -19,10 +19,11 @@ import sys
 import tempfile
 import time
 import zipfile
-from collections import namedtuple
+from collections import Counter, namedtuple
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import family
 import font
 import identity
 import live
@@ -42,7 +43,11 @@ FORMS = tuple(parse((ROOT / "tools/forms.json").read_bytes(), "tools/forms.json"
 TAKEN = {"symbols": (sync.SDK, ["symbols/"]), "icon": (identity.BRAND, ["identity/"]), "font": (font.FONTS, [])}     # what the tools really do
 # how: "repair" makes it again, "publish" publishes, "person" becomes an issue, "again" becomes one when the next run
 # finds it too, "wait" is somebody else's next step
-Found = namedtuple("Found", "state what how", defaults=("",))
+# key: what a finding is known by from run to run, where the words may change and the row holds several things
+Found = namedtuple("Found", "state what how key", defaults=("", ""))
+# The guides whose first line says to the SDK's own check what they were read against, and when.
+LINED = ("docs/use.md",)
+LINE = re.compile(r"<!-- page: [^\n]*? -->\n")
 
 
 def table(root):
@@ -192,9 +197,42 @@ def links(at):
     return found
 
 
+def relations():
+    """What the tools here take, make and publish, as rows of the SDK's list: (kind, owner, from, to)."""
+    sdk, brand, me = sync.SDK.split("/")[1], identity.BRAND.split("/")[1], family.ME
+    copies = [(sdk, f"icons/{p}", f"symbols/{p}") for p in (*sync.STYLES, *(f"more/{s}" for s in sync.STYLES), *sync.DATA)]
+    copies += [(brand, f"{identity.PLACE}/{there}", f"identity/{name}") for name, there in identity.FILES.items()]
+    return {("copy", *c) for c in copies} | {("made", me, "tools/readme.py", "README.md"), ("live", me, None, HOME)} | {("docs", me, None, guide) for guide in LINED}
+
+
+def of_family(at):
+    """The list Impossible SDK keeps of who takes what from whom: is it the same as what is done here, and how does it judge that?"""
+    rows, members = at.kin()
+    want, there = relations(), Counter((r["kind"], r["owner"], r.get("from"), r["to"]) for r, _, _ in rows)
+    line = lambda kind, owner, source, to: f"{to}, {kind} from {owner}{f' {source}' if source else ''}"
+    found = [Found("changed", f"the list of Impossible SDK has no row for {line(*r)}", "person", r[3]) for r in sorted(want - set(there), key=str)]
+    found += [Found("changed", f"the list of Impossible SDK has a row that nothing here does: {line(*r)}", "person", r[3]) for r in sorted(set(there) - want, key=str)]
+    found += [Found("changed", f"the list of Impossible SDK has {n} rows for {line(*r)}", "person", r[3]) for r, n in there.items() if n > 1]
+    for row, word, more in rows:
+        what = f"{row['to']} is {word}, says Impossible SDK{f' ({more})' if more else ''}"
+        if word == "behind":        # the row of its own here repairs it, or tells for what it waits
+            found.append(Found("behind", what, "publish" if row["kind"] == "live" else "wait", row["to"]))
+        elif word != "in step":     # this very run may put it right
+            found.append(Found("unreachable" if word == "unreachable" else "changed", what, "" if word == "unreachable" else "again", row["to"]))
+    ours = {(m["name"], m["short"], m["address"], f"https://github.com/{m['repository']}") for m in readme.family(at.root)}
+    theirs = {(m["name"], m["short"], m["site"], m["repository"]) for m in members if m["kind"] == "family" and m["short"] != family.ME}
+    found += [Found("changed", f"the family of Impossible SDK has {' '.join(map(str, m))}, and family.json does not", "person") for m in sorted(theirs - ours, key=str)]
+    return found + [Found("changed", f"family.json links {' '.join(m)}, and the family of Impossible SDK does not have it so", "person") for m in sorted(ours - theirs)]
+
+
 def guides(at):
     """Each guide was read against the present state of what it speaks of, and its links answer."""
     known, found, asked = sources(at.root), [], {}
+    for name in LINED:
+        text = passage(at.root, name) or ""
+        said = re.match(r"<!-- page: .* reviewed=(\d{4}-\d\d-\d\d) ", text)
+        if name not in known or not said or not text.startswith(first_line(known[name], said[1])):
+            found.append(Found("changed", f"{name} does not begin with the line of `tools/drift.py --read {name}`", "person"))
     for name in table(at.root)[0]["guides"]["here"]:
         parts = [] if name in known else titles((at.root / name).read_text(encoding="utf-8"), 2) if (at.root / name).is_file() else [""]
         found += [Found("changed", f"{name}{part and '#' + part} is not in docs/sources.json: nobody says what it speaks of", "person") for part in parts if f"{name}#{part}" not in known]
@@ -226,7 +264,7 @@ def guides(at):
     return found
 
 
-CHECKS = {"symbols": symbols, "icon": icon, "letters": letters, "font": release, "readme": words, "pictures": pictures, "website": website, "about": about, "links": links, "guides": guides}
+CHECKS = {"symbols": symbols, "icon": icon, "letters": letters, "font": release, "readme": words, "pictures": pictures, "website": website, "about": about, "links": links, "guides": guides, "family": of_family}
 
 
 # Guides
@@ -269,6 +307,13 @@ def meaning(root, name):
     return digest(path.read_bytes())
 
 
+def first_line(reads, day):
+    """The line tools/family_sync.py of Impossible SDK reads. It looks for the commit that wrote the line, so what the guide was
+    read against has to change it too: a second reading on one day would else not be seen."""
+    of = digest(json.dumps([day, reads], sort_keys=True).encode())[:12]
+    return f'<!-- page: sources="{",".join(name.rstrip("?") for name in reads)}" reviewed={day} of={of} -->\n'
+
+
 def read(root, guide):
     """Somebody has read this guide against its sources: only its own digests change."""
     data = sources(root)
@@ -279,8 +324,12 @@ def read(root, guide):
     now = {name: meaning(root, name) for name in data[guide]}
     if lost := [n for n, d in now.items() if d is None]:
         raise Refused(f"{guide} speaks of what is not there: {', '.join(lost)}")
-    data[guide] = now
-    readme.put({root / "docs/sources.json": (json.dumps(data, indent=1) + "\n").encode()})
+    data[guide], files = now, {}
+    if guide in LINED:
+        text = (root / guide).read_bytes().decode()
+        old = LINE.match(text)
+        files[root / guide] = (first_line(now, time.strftime("%Y-%m-%d", time.gmtime())) + text[old.end() if old else 0:]).encode()
+    readme.put({**files, root / "docs/sources.json": (json.dumps(data, indent=1) + "\n").encode()})
 
 
 # The built website, symbol by symbol
@@ -414,6 +463,10 @@ class At:
     def backlinks(self):
         return live.backlinks(readme.family(self.root))
 
+    def kin(self):
+        """The rows of Impossible SDK's list for this repository, each with its word, and the members of the family."""
+        return family.ask()
+
     def status(self, address):
         for _ in range(2):
             try:
@@ -522,9 +575,9 @@ def repair(tree, at, failed, say=print):
 
 def confirmed(found, known):
     """What one run alone has seen may pass: it is a person's matter when the run before had seen it too."""
-    which = lambda what: re.sub(r", which answers \d+$", "", what)        # 404 today and 410 tomorrow: the same dead link
-    before, seen = [which(w) for w in known.get(ONCE, [])], [which(f.what) for findings in found.values() for f in findings if f.how == "again"]
-    return {name: [f._replace(how="person") if f.how == "again" and which(f.what) in before else f for f in findings] for name, findings in found.items()}, seen
+    which = lambda f: f.key or re.sub(r", which answers \d+$", "", f.what)        # 404 today and 410 tomorrow: the same dead link
+    before, seen = known.get(ONCE, []), [which(f) for findings in found.values() for f in findings if f.how == "again"]
+    return {name: [f._replace(how="person") if f.how == "again" and which(f) in before else f for f in findings] for name, findings in found.items()}, seen
 
 
 def remember(before, found, now):
@@ -532,10 +585,19 @@ def remember(before, found, now):
     after = {}
     for name, findings in found.items():
         word, old = state([f for f in findings if f.how != "wait"]), before.get(name)
+        silent = {f.key or name for f in findings if f.state == "unreachable"}
+        was = (old or {}).get("silent") or ({name: old["since"]} if old and old["state"] == "unreachable" else {})
+        if name in silent:              # nobody answered at all, so no part of the row has either
+            silent |= set(was)
+        silent = {key: was.get(key, now) for key in sorted(silent)}
         if any(f.how == "person" for f in findings):
             after[name] = {"state": word, "since": old["since"] if old and old["state"] != "unreachable" else now, "seen": True}
-        elif any(f.state == "unreachable" for f in findings):
-            after[name] = {**(old or {"state": "unreachable", "since": now}), "seen": False}
+        elif silent:
+            after[name] = {**(old if old and old["state"] != "unreachable" else {"state": "unreachable", "since": min(silent.values())}), "seen": False}
+        if name in after and silent:
+            after[name]["silent"] = silent
+        elif name in after:
+            after[name].pop("silent", None)
     return after
 
 
@@ -567,6 +629,7 @@ def issues(found, known, now, ask, say=print):
 
 
 WHOSE = {"symbols": "The drawings are Impossible SDK's: this is asked there and never corrected here.", "icon": "The icon is Impossible Brand's; a file nobody lists has to leave `identity/` or get a row.",
+         "family": "`python3 tools/family.py` shows each row. A row that is missing or wrong is asked of Impossible SDK as a pull request for `site/family.json`; a link is corrected in `family.json` here.",
          "guides": "Read the guide against what it names, correct it, and run `python3 tools/drift.py --read <guide>`.", "about": "`python3 tools/drift.py --here` writes it, with the right of the operator."}
 
 

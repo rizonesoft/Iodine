@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import website
 from sync import blob
+from test_website import MADE_OF
 
 
 class Browser(unittest.TestCase):
@@ -27,7 +28,7 @@ class Browser(unittest.TestCase):
         fonts = {"release": "v9.9", "codes": {at[name]: [] for n in (0, 1, 2) for name in kinds[n]} | {"E700": ["GlobalNavigationButton"]},
                  "from": {at[name]: name for n in (0, 1) for name in kinds[n]}, "drawings": now | dict.fromkeys(kinds[1], "0" * 40)}
         with tempfile.TemporaryDirectory() as place:
-            website.write(website.Site(ROOT, fonts).build(), Path(place) / "site")
+            website.write(website.Site(ROOT, fonts, MADE_OF).build(), Path(place) / "site")
             run = subprocess.Popen(["node", str(ROOT / "tools/browser/check.mjs"), str(Path(place) / "site"), str(ROOT / "symbols")], text=True,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, env={"CHECK_BROWSERS": "chromium", **os.environ})
             try:

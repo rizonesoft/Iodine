@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import website
 from sync import file_of
-from test_website import FONTS
+from test_website import FONTS, MADE_OF
 
 C = {"Save": "IM_ICON_SAVE", "Back": "IM_ICON_BACK", "DocumentDatabase": "IM_ICON_DOCUMENT_DATABASE", "TooltipQuoteOff": "IM_ICON_TOOLTIP_QUOTE_OFF"}
 ICON = [16, 20, 24, 32, 40, 48, 64, 256]
@@ -66,7 +66,7 @@ class Taken(unittest.TestCase):
         place = tempfile.TemporaryDirectory()
         cls.addClassCleanup(place.cleanup)
         cls.site, cls.out = Path(place.name) / "site", Path(os.environ.get("EXPORTS_OUT") or Path(place.name) / "out").absolute()
-        whole = website.Site(ROOT, FONTS)
+        whole = website.Site(ROOT, FONTS, MADE_OF)
         for s in whole.symbols:             # a batch from before the SDK named its symbols in C still proves the code
             if s["name"] in C:
                 s.setdefault("c", C[s["name"]])
@@ -205,9 +205,9 @@ def sdk(place):
 
 class Whole(unittest.TestCase):
     def test_the_whole_set(self):
-        site = website.Site(ROOT, FONTS)
+        site = website.Site(ROOT, FONTS, MADE_OF)
         first, licence = site.whole(b"licence"), b"licence"
-        self.assertEqual(first, website.Site(ROOT, FONTS).whole(licence))
+        self.assertEqual(first, website.Site(ROOT, FONTS, MADE_OF).whole(licence))
         copy = {file_of(s["name"], style, size, True): (s["name"], style, size) for s in site.symbols for style in s["styles"] for size in (16, 20)}
         with zipfile.ZipFile(io.BytesIO(first)) as files:
             self.assertEqual({"LICENSE.txt", "symbols.json", *copy}, set(files.namelist()))

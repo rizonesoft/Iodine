@@ -16,6 +16,7 @@
   {"name": "website", "owner": "rizonesoft/Iodine", "there": "tools/website.py", "here": [], "kind": "live"},
   {"name": "about", "owner": "rizonesoft/Iodine", "there": "about, in this file", "here": [], "kind": "live"},
   {"name": "links", "owner": "the repositories in links", "there": "their website and README", "here": [], "kind": "live"},
-  {"name": "guides", "owner": "rizonesoft/Iodine", "there": "docs/sources.json", "here": ["README.md", "docs/use.md", "CONTRIBUTING.md"], "kind": "docs"}
+  {"name": "guides", "owner": "rizonesoft/Iodine", "there": "docs/sources.json", "here": ["README.md", "docs/use.md", "CONTRIBUTING.md"], "kind": "docs"},
+  {"name": "family", "owner": "rizonesoft/ImpossibleSDK", "there": "site/family.json, its rows of Iodine and its members", "here": [], "kind": "live"}
  ]
 }

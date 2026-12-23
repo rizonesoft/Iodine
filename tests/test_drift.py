@@ -21,6 +21,7 @@ from unittest import mock
 from sdk import ROOT, Sdk, git, sync
 from test_website import FONTS, Small
 import drift
+import family
 import identity
 import live
 import readme
@@ -28,6 +29,10 @@ import website
 from sync import Refused, Unreached, blob
 
 COMMIT = "b" * 40
+ROWS = [{"kind": k, "owner": o, "consumer": "Iodine", "to": t, **({"from": f} if f else {})} for k, o, f, t in sorted(drift.relations(), key=str)]
+MEMBERS = [{"name": m["name"], "short": m["short"], "kind": "family", "site": m["address"], "repository": f"https://github.com/{m['repository']}"} for m in readme.family(ROOT)]
+MEMBERS += [{"name": "Impossible Iodine", "short": "Iodine", "kind": "family", "site": "https://iodine.impossibleos.co/", "repository": "https://github.com/rizonesoft/Iodine"},
+            {"name": "Sudoku", "short": "Sudoku", "kind": "program", "site": None, "repository": "https://github.com/rizonesoft/Sudoku"}]
 
 
 class Brand:
@@ -97,6 +102,7 @@ class Whole(unittest.TestCase):
         at.coverage = lambda: FONTS
         at.backlinks = lambda: [("Impossible OS", "website", "links here")]
         at.status = lambda address: 200
+        at.kin = lambda: ([[row, "in step", ""] for row in ROWS], MEMBERS)
         return at
 
     def states(self, at=None):
@@ -693,7 +699,7 @@ class Website(Small):
             self.assertEqual([], drift.website(at))
             (copy / "icons/Save/index.html").write_text("old")
             (copy / "svg/regular/Save.svg").unlink()
-            self.assertEqual({("changed", f"{live.HOME}icons/Save/index.html: changed", "publish"), ("changed", f"{live.HOME}svg/regular/Save.svg: missing", "publish")}, {tuple(f) for f in drift.website(at)})
+            self.assertEqual({("changed", f"{live.HOME}icons/Save/index.html: changed", "publish"), ("changed", f"{live.HOME}svg/regular/Save.svg: missing", "publish")}, {f[:3] for f in drift.website(at)})
             shutil.copytree(self.out, copy, dirs_exist_ok=True)         # "publish" puts the whole build there again
             self.assertEqual([], drift.website(at))
             self.assertEqual([], drift.website(at))
