@@ -107,10 +107,10 @@ def settled(folder, home=HOME, gone=(), wait=0, again=lambda wrong: bool(wrong),
 
 class Links(HTMLParser):
     """The links the HTML of a page offers a reader. One counts only when every element around it is ORDINARY or of a kind of
-    its own (its name has a hyphen) and nothing says that it is hidden: what is not known here holds no link. What a style sheet
-    or a script does with the page later is not asked."""
+    its own (its name has a hyphen) and nothing says that it is hidden: what is not known here holds no link, and neither does a
+    style of its own that decides whether it is seen. A style sheet and a script are not read."""
     ORDINARY = set("html head body header nav main section article aside footer search div p a ul ol li dl dt dd table caption thead tbody tfoot tr td th span strong b em i u s small "
-                   "sup sub mark code pre q cite abbr time address center figure figcaption blockquote h1 h2 h3 h4 h5 h6 hgroup details summary form fieldset label".split())
+                   "sup sub mark code pre q cite abbr time address center figure figcaption blockquote bdi bdo dfn var samp kbd ins del data ruby rt rp menu output h1 h2 h3 h4 h5 h6 hgroup details summary form fieldset label".split())
     DRAWING = ("svg", "math")
     TABLE = ("table", "caption", "thead", "tbody", "tfoot", "tr", "td", "th")
     WALLS = ("object", "select", "marquee", "table", "caption", "td", "th")
@@ -124,8 +124,8 @@ class Links(HTMLParser):
         if tag in self.EMPTY:
             return
         attrs = dict(attrs)
-        hidden = {"hidden", "inert", "popover"} & set(attrs) or re.search(r"display\s*:\s*none|visibility\s*:\s*hidden", attrs.get("style") or "", re.I)
-        self.around.append((tag, not hidden and (tag in self.ORDINARY or "-" in tag)))
+        hidden = {"hidden", "inert", "popover"} & set(attrs) or re.search(r"display|visibility|opacity|[\\]|/[*]", attrs.get("style") or "", re.I)
+        self.around.append((tag, not hidden and (tag in self.ORDINARY or "-" in tag or tag == "dialog" and "open" in attrs)))
         if tag == "a" and attrs.get("href") and all(open for _, open in self.around):
             self.found.add(attrs["href"].strip())
 
@@ -180,11 +180,9 @@ def read(address, proto="https"):
     end, left, home = time.monotonic() + LONGEST, MOST, urlsplit(address).netloc
     for _ in range(4):
         body, said = bounded(end, left, "curl", "--silent", "--show-error", "--proto", f"={proto}", "--user-agent", "iodine-live",
-                             "--write-out", "%{stderr}%{http_code} %{size_header} %{redirect_url}", "--", address)
+                             "--include", "--write-out", "%{stderr}%{http_code} %{size_header} %{redirect_url}", "--", address)
         status, head, new = said.split(" ", 2)
-        left -= len(body) + int(head)
-        if left < 0:
-            raise OSError(f"more than the maximum of {MOST} bytes in all")
+        left, body = left - len(body), body[int(head):]             # --include: the head is read and counted with the body
         if status == "200":
             return body.decode("utf-8", "replace")
         if status not in ("301", "302", "303", "307", "308"):
