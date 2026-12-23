@@ -16,9 +16,9 @@ Sections: 6 | Checklist items: 54
 | [x]    | D01 T01 §2 | Browser of all symbols                             | none  | 12    |
 | [x]    | D01 T01 §3 | Exports                                            | none  | 10    |
 | [x]    | D01 T01 §4 | README, docs and website address                   | none  | 6     |
-| [ ]    | D01 T01 §5 | Drift detection and repair of everything published | none  | 10    |
-| [ ]    | D01 T01 §6 | Speed and resource limits                          | none  | 7     |
+| [x]    | D01 T01 §5 | Drift detection and repair of everything published | none  | 10    |
+| [x]    | D01 T01 §6 | Speed and resource limits                          | none  | 7     |
 
-Progress: 4/6 verified sections, 2 ready to run now.
+Progress: 6/6 verified sections, 0 ready to run now.
 
-Checklist: 37/54 items completed (includes Commit items).
+Checklist: 54/54 items completed (includes Commit items).

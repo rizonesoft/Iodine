@@ -2,7 +2,7 @@
 schema_version: 1
 id: iodine
 domain: 01-symbols
-status: active
+status: done
 title: "TODO-01 -- Iodine"
 ---
 
@@ -35,8 +35,8 @@ title: "TODO-01 -- Iodine"
 | 2 | §2 | Browser of all symbols | §1 | [x] |
 | 3 | §3 | Exports | §2 | [x] |
 | 4 | §4 | README, docs and website address | §2 | [x] |
-| 5 | §5 | Drift detection and repair of everything published | §3, §4 | [ ] |
-| 6 | §6 | Speed and resource limits | §3 | [ ] |
+| 5 | §5 | Drift detection and repair of everything published | §3, §4 | [x] |
+| 6 | §6 | Speed and resource limits | §3 | [x] |
 
 ## 1. Copy of the symbols that repairs itself
 
@@ -301,18 +301,21 @@ The treatment of the SDK, Fonts, Brand and OS repositories. Impossible SDK owns 
 1. Compare every asset with its source. Done when: each planted drift is found.
 2. Repair. Done when: it is gone without a person.
 
-- [ ] Compare counts, pictures, README parts, the family links, the GitHub description and topics, and the live website with their sources every six hours. Done when: one planted drift of each kind is found by name, and a source that does not answer is never reported as equal. Cheaper substitute: the website alone.
-- [ ] Repair what is generated: make it again, commit only generated files, publish and check the live copy. Done when: each planted drift is repaired in a test, a second run changes nothing, a failed repair leaves the old state and a red run, and a commit of the repair is tested before it is published, as one of the sync is. Cheaper substitute: a report.
-- [ ] Prove that every symbol has its place, in the built site and in the live one: for each symbol of `symbols/index.json` a cell in the browser, a page, a line in the list and the sitemap and every export of §3, and none of these without a symbol; each drawing is that of the SDK, by digest where the bytes are equal and by pixels where they are drawn anew. Done when: a planted loss and a planted change of a cell, a page, a line of the list and of the sitemap, a data file, an SVG file, an export of each text format and a file of the live copy are each found by the symbol's name and are gone after a repair, a page without a symbol is found, and no count is typed anywhere. Cheaper substitute: a count of the files.
-- [ ] Never change a source by a repair: a wrong drawing or a symbol without one becomes an issue that names it, and is asked of Impossible SDK. Done when: a planted wrong source leaves `symbols/` as the SDK has it and opens one issue. Cheaper substitute: a corrected copy.
-- [ ] Compare the symbols with the font of the latest Impossible Fonts release, and show on each page whether the font has the present drawing. Done when: a present, an older, a foreign and a missing drawing are told apart in a test and on the symbol's page, the words beside the character and in the filter are true for each, and the difference is shown and never repaired here. Cheaper substitute: a note in the README.
-- [ ] Compare `identity/` with the icon of Iodine on the newest main of Impossible Brand, and each desktop shortcut with `identity/` and with what it should start. Done when: a planted older icon is found by name; on GitHub the repair takes the files, and on the operator's machine `tools/shortcuts.py` writes the shortcuts again, both tested. Cheaper substitute: the files compared and the shortcuts forgotten.
-- [ ] Name in every guide and README part the files, commands and settings it speaks of, in `docs/sources.json`, with their digest when the text was last read against them. Done when: a planted change of a command, a path, a version and a number is found by the name of the guide, a dead link is found, what is generated is made again, and prose becomes one issue and is never rewritten by the machine. Cheaper substitute: links alone.
-- [ ] Hold in `family.json` one row for each thing taken from another repository (symbols and their data from Impossible SDK, the font list from Impossible Fonts, the icon from Impossible Brand, the family links) with owner, path, place here and kind, in the words of the operator's family map (copy, pin, made, live, docs), and let `tools/sync.py` and the checks of this section read it, so that Impossible SDK's map can take the rows over. Done when: a copied file without a row fails the check, a fetch that fails for a day is reported while the last good copy stays, and a status names each row as in step, behind, changed or unreachable. Cheaper substitute: a second list.
-- [ ] Open one issue for what a machine cannot repair, and close it when it is gone. Done when: a planted case opens one issue, not two, and closes it. Cheaper substitute: a red run alone.
-- [ ] Commit: `tools: drift detection and repair`
+- [x] Compare counts, pictures, README parts, the family links, the GitHub description and topics, and the live website with their sources every six hours. Done when: one planted drift of each kind is found by name, and a source that does not answer is never reported as equal. Cheaper substitute: the website alone.
+- [x] Repair what is generated: make it again, commit only generated files, publish and check the live copy. Done when: each planted drift is repaired in a test, a second run changes nothing, a failed repair leaves the old state and a red run, and a commit of the repair is tested before it is published, as one of the sync is. Cheaper substitute: a report.
+- [x] Prove that every symbol has its place, in the built site and in the live one: for each symbol of `symbols/index.json` a cell in the browser, a page, a line in the list and the sitemap and every export of §3, and none of these without a symbol; each drawing is that of the SDK, by digest where the bytes are equal and by pixels where they are drawn anew. Done when: a planted loss and a planted change of a cell, a page, a line of the list and of the sitemap, a data file, an SVG file, an export of each text format and a file of the live copy are each found by the symbol's name and are gone after a repair, a page without a symbol is found, and no count is typed anywhere. Cheaper substitute: a count of the files.
+- [x] Never change a source by a repair: a wrong drawing or a symbol without one becomes an issue that names it, and is asked of Impossible SDK. Done when: a planted wrong source leaves `symbols/` as the SDK has it and opens one issue. Cheaper substitute: a corrected copy.
+- [x] Compare the symbols with the font of the latest Impossible Fonts release, and show on each page whether the font has the present drawing. Done when: a present, an older, a foreign and a missing drawing are told apart in a test and on the symbol's page, the words beside the character and in the filter are true for each, and the difference is shown and never repaired here. Cheaper substitute: a note in the README.
+- [x] Compare `identity/` with the icon of Iodine on the newest main of Impossible Brand, and each desktop shortcut with `identity/` and with what it should start. Done when: a planted older icon is found by name; on GitHub the repair takes the files, and on the operator's machine `tools/shortcuts.py` writes the shortcuts again, both tested. Cheaper substitute: the files compared and the shortcuts forgotten.
+- [x] Name in every guide and README part the files, commands and settings it speaks of, in `docs/sources.json`, with their digest when the text was last read against them. Done when: a planted change of a command, a path, a version and a number is found by the name of the guide, a dead link is found, what is generated is made again, and prose becomes one issue and is never rewritten by the machine. Cheaper substitute: links alone.
+- [x] Hold in `family.json` one row for each thing taken from another repository (symbols and their data from Impossible SDK, the font list from Impossible Fonts, the icon from Impossible Brand, the family links) with owner, path, place here and kind, in the words of the operator's family map (copy, pin, made, live, docs), and let `tools/sync.py` and the checks of this section read it, so that Impossible SDK's map can take the rows over. Done when: a copied file without a row fails the check, a fetch that fails for a day is reported while the last good copy stays, and a status names each row as in step, behind, changed or unreachable. Cheaper substitute: a second list.
+- [x] Open one issue for what a machine cannot repair, and close it when it is gone. Done when: a planted case opens one issue, not two, and closes it. Cheaper substitute: a red run alone.
+- [x] Commit: `tools: drift detection and repair`
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0, and the new tests fail when their production change is reverted.
+
+> **Verified:** 2026-12-23 | §5 | 8d4a63c4162165171a7a106c69660ea88d418f55
+> **Review:** `docs/reviews/d01-t01-s5.json`
 
 ## 6. Speed and resource limits
 
@@ -351,15 +354,18 @@ The operator wants tests of speed and of low resource use in every repository of
 1. Name each limit with its reason in one file. Done when: no limit stands in the code of a check.
 2. Measure and compare. Done when: a planted fault fails each.
 
-- [ ] Write the limits into `tools/limits.json`: name, limit, unit and why it is that number, each taken from a measurement of the present site with room for growth to 5,000 symbols. Done when: every check of this section and the three older ones read their limit there, and a limit nobody measures fails. Cheaper substitute: numbers in the checks.
-- [ ] Limit the weight of the pages: bytes that travel, compressed, for the first picture, for the whole browser and for one symbol's page, and the number of requests. Done when: a planted picture of 300 KB and a planted extra request each fail by name. Cheaper substitute: the size of the folder.
-- [ ] Limit the time on a phone: with the processor four times slower and a line of 1.6 Mbit/s, the time to the first symbols and from a key to its result. Done when: planted work, longer than what is left of each limit, fails it by name, also when the count is right at once and the grid comes late. Cheaper substitute: the desktop alone.
-- [ ] Limit the memory of the browser: after 1,000 searches, 200 opened symbols and 100 exports the page holds no more than at the start plus a fixed amount, after the browser has cleaned up. Done when: a planted list that keeps every search fails it. Cheaper substitute: the memory at the start.
-- [ ] Limit what a build uses: the time, the highest memory and the size of the result of `tools/website.py`, and the time and memory of an export of all symbols as one ZIP in the browser. The font is built, and measured, by Impossible Fonts. Done when: a planted doubled result and a planted held copy fail. Cheaper substitute: the time limit of the job.
-- [ ] Run them in `.github/workflows/pages.yml` before each publication, after the other checks and with nothing beside them, and print each measurement beside its limit. Done when: the step stands before the publication and nothing lets the run go on after it fails, which a test holds. Cheaper substitute: a run by hand.
-- [ ] Commit: `test: speed and resource limits`
+- [x] Write the limits into `tools/limits.json`: name, limit, unit and why it is that number, each taken from a measurement of the present site with room for growth to 5,000 symbols. Done when: every check of this section and the three older ones read their limit there, and a limit nobody measures fails. Cheaper substitute: numbers in the checks.
+- [x] Limit the weight of the pages: bytes that travel, compressed, for the first picture, for the whole browser and for one symbol's page, and the number of requests. Done when: a planted picture of 300 KB and a planted extra request each fail by name. Cheaper substitute: the size of the folder.
+- [x] Limit the time on a phone: with the processor four times slower and a line of 1.6 Mbit/s, the time to the first symbols and from a key to its result. Done when: planted work, longer than what is left of each limit, fails it by name, also when the count is right at once and the grid comes late. Cheaper substitute: the desktop alone.
+- [x] Limit the memory of the browser: after 1,000 searches, 200 opened symbols and 100 exports the page holds no more than at the start plus a fixed amount, after the browser has cleaned up. Done when: a planted list that keeps every search fails it. Cheaper substitute: the memory at the start.
+- [x] Limit what a build uses: the time, the highest memory and the size of the result of `tools/website.py`, and the time and memory of an export of all symbols as one ZIP in the browser. The font is built, and measured, by Impossible Fonts. Done when: a planted doubled result and a planted held copy fail. Cheaper substitute: the time limit of the job.
+- [x] Run them in `.github/workflows/pages.yml` before each publication, after the other checks and with nothing beside them, and print each measurement beside its limit. Done when: the step stands before the publication and nothing lets the run go on after it fails, which a test holds. Cheaper substitute: a run by hand.
+- [x] Commit: `test: speed and resource limits`
 
 **Test checkpoint:** `python3 tools/website.py --out build/site --measure build/measured.json`, `node tools/browser/limits.mjs build/site symbols --build build/measured.json` and `python3 -m unittest discover -s tests` exit 0, and each planted fault above fails.
+
+> **Verified:** 2026-12-23 | §6 | e415fd01b32d7fbfbb367bd1f466c60502f344a9
+> **Review:** `docs/reviews/d01-t01-s6.json`
 
 ## Verification
 
