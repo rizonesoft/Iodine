@@ -160,18 +160,25 @@ class Slower(unittest.TestCase):
                 now[path] = now[path].replace(b"<main", text.encode() + b"<main", 1)
                 (place / "site" / path).write_bytes(now[path])
             (place / "report.json").write_text(json.dumps(website.measured(now, batch, 0) | {"ms": 5}))
-            _, said = measure(place / "site", place / "report.json", "weight")
-            told = {n: (float(v), float(most)) for n, v, most in re.findall(r"^(?:ok  |OVER) (.+): ([\d.]+) of ([\d.]+) ", said, re.M)}
+            code, said = measure(place / "site", place / "report.json", "weight")
+            lines = re.findall(r"^(ok  |OVER) (.+): ([\d.]+) of ([\d.]+) ", said, re.M)
+            told = {n: (float(v), float(most)) for _, n, v, most in lines}
+            verdicts.update({n: (word.strip(), code) for word, n, _, _ in lines})
             self.assertIn("requests of a symbol's page", told, said[-3000:])
             return told
 
         def ask(n, path="/robots.txt"):
             return "<script>" + "".join(f"fetch('{path}?{k}');" for k in range(n)) + "</script>"
+        verdicts = {}
         plain, kinds = weigh(), ("requests to the first symbols", "requests of the browser", "requests of a symbol's page")
         for more in sorted({int(plain[k][1] - plain[k][0]) + n for k in kinds for n in (0, 1)}):
             with self.subTest(more=more):
                 told = weigh(ask(more), ask(more))
                 self.assertEqual({k: plain[k][0] + more for k in kinds}, {k: told[k][0] for k in kinds})
+                for k in kinds:         # one over its limit is named and stops the publication, one at its limit does not
+                    over = plain[k][0] + more > plain[k][1]
+                    self.assertEqual("OVER" if over else "ok", verdicts[k][0], k)
+                    self.assertTrue(verdicts[k][1] == 1 or not over)
         told = weigh(ask(1, "/large.bin"))          # 1.5 seconds on this line, so the first symbols are there long before
         self.assertAlmostEqual(300000 / 1024, told["bytes to the first symbols"][0] - plain["bytes to the first symbols"][0], delta=2)
         told = weigh("<style>#grid{opacity:0}</style><script>setTimeout(() => document.head.append(Object.assign(document.createElement('style'), {textContent: '#grid{opacity:1!important}'})), 3000)</script>")
@@ -180,6 +187,10 @@ class Slower(unittest.TestCase):
         right = b'aria-label="' + first + b'"'
         self.assertEqual(1, files["index.html"].count(right))
         files["index.html"] = files["index.html"].replace(right, b'aria-label="Wrong"')         # the page comes with the wrong symbol, and its code puts that right
+        self.assertGreater(weigh()["first symbols"][0], plain["first symbols"][0] + 300)
+        files["index.html"] = files["index.html"].replace(b'aria-label="Wrong"', right)
+        cell = re.search(rb'(<a class="cell[^>]*><svg[^>]*>)(.*?)(</svg>)', files["index.html"], re.S)
+        files["index.html"] = files["index.html"].replace(cell[0], cell[1] + b'<path d="M2 2L18 18" stroke="currentColor"/>' + cell[3], 1)     # the right name on another drawing
         self.assertGreater(weigh()["first symbols"][0], plain["first symbols"][0] + 300)
 
 

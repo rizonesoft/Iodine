@@ -32,6 +32,9 @@ note('most memory of a build', build.memory / MB);
 note('size of the website for each symbol', build.bytes / 1024 / symbols.length);
 note('files of the website for each symbol', build.files / symbols.length);
 
+/* A short sign of a drawing: all it says of its shapes, but not the names of its masks, which each place gives anew. */
+const sign = inner => [...(inner.match(/\s(?!id=|mask=)[\w-]+="[^"]*"/g) ?? []).join('')].reduce((sum, c) => Math.imul(sum, 31) + c.charCodeAt(0) | 0, 7);
+const drawn = JSON.parse(readFileSync(join(folder, 'data/regular-20.json'), 'utf8')).drawings;
 const parts = Object.create(null), site = await serve(folder), browser = await chromium.launch();
 
 /* A page whose every answer is counted. A failed one, one from elsewhere and an error in the page end the run. */
@@ -52,15 +55,16 @@ async function open(path, {view = DESKTOP, slow = false, before} = {}) {
   await line.send('Network.setCacheDisabled', {cacheDisabled: true});
   if (slow) await line.send('Network.emulateNetworkConditions', {offline: false, latency: 150, downloadThroughput: 2e5, uploadThroughput: 1e5});
   if (view === PHONE) await line.send('Emulation.setCPUThrottlingRate', {rate: 4});
-  /* When the first symbols can be seen: the frame after the one in which every cell of the window shows its own symbol. */
-  await page.addInitScript(names => {
+  /* When the first symbols can be seen: the frame after the one in which every cell of the window shows its own symbol: its name and its drawing. */
+  await page.addInitScript(({names, signs, sign}) => {
+    sign = (0, eval)(sign);
     const look = () => {
       const cells = [...document.querySelectorAll('#grid .cell')].filter(c => c.getBoundingClientRect().top < innerHeight), seen = c => { const s = c.querySelector('svg'); return s?.childElementCount && s.checkVisibility({opacityProperty: true, visibilityProperty: true}); };
-      const there = cells.every((c, i) => seen(c) && c.getAttribute('aria-label') === names[i]) ? cells.length : 0;
+      const there = cells.every((c, i) => seen(c) && c.getAttribute('aria-label') === names[i] && sign(c.querySelector('svg').innerHTML) === signs[i]) ? cells.length : 0;
       requestAnimationFrame(there > (innerWidth > 800 ? 50 : 20) ? now => { window.symbolsAt = now; } : look);
     };
     requestAnimationFrame(look);
-  }, symbols.slice(0, 400).map(s => s.name));
+  }, {names: symbols.slice(0, 400).map(s => s.name), signs: drawn.slice(0, 400).map(sign), sign: `${sign}`});
   await before?.(page);
   await page.goto(site.address + path, {waitUntil: 'commit'});
   const right = () => assert.deepEqual(faults, [], path);
