@@ -1,5 +1,5 @@
 [
- ["save", "Save"], ["bell", "Ringer"], ["trash", "Delete"], ["gear", "Settings"], ["magnifier", "Search"], ["hamburger", "GlobalNavButton"],
+ ["save", "Save"], ["bell", "Ringer"], ["trash", "Delete"], ["gear", "Settings"], ["magnifier", "Search"], ["hamburger", "GlobalNavButton"], ["menu", "GlobalNavButton"],
  ["E74E", "Save"], ["U+E001", "CheckMark"], ["notifcation", "ActionCenterNotification"], ["setings", "Settings"], ["dismiss", "Cancel"], ["action centre", "ActionCenter"],
  ["printer", "Print"], ["envelope", "Mail"], ["wireless", "Wifi"], ["house", "Home"], ["camra", "Camera"], ["padlock", "Lock"], ["person", "Contact"], ["sound", "Volume"],
  ["the one for saving", "Save"], ["a bell that is off", "RingerSilent"], ["throw away", "Delete"], ["Look for something", "Search"], ["go back", "Back"], ["turn up the sound", "Volume"],

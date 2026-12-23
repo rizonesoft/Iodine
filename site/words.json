@@ -6,7 +6,7 @@
  "magnifier": ["search", "zoom"], "find": ["search"], "lens": ["search"], "lookup": ["search"],
  "floppy": ["save"], "disk": ["save"], "store": ["save", "shop"],
  "off": ["silent", "disabled", "struck", "mute"], "silent": ["mute", "off"], "mute": ["silent", "off"], "disabled": ["off"], "quiet": ["silent", "mute"],
- "hamburger": ["navigation", "menu"], "menu": ["navigation"], "house": ["home"], "start": ["home", "play"],
+ "hamburger": ["globalnavbutton"], "menu": ["globalnavbutton", "navigation"], "house": ["home"], "start": ["home", "play"],
  "close": ["cancel", "dismiss"], "x": ["cancel", "close"], "exit": ["leave", "close"], "quit": ["close", "leave"],
  "plus": ["add"], "new": ["add"], "create": ["add"], "minus": ["remove", "subtract"], "ok": ["accept", "check"], "tick": ["check", "accept"], "done": ["check", "accept", "complete"], "yes": ["check", "accept"],
  "pencil": ["edit", "pen"], "write": ["edit", "compose"], "rename": ["edit", "rename"], "modify": ["edit"], "duplicate": ["copy"], "clone": ["copy"],
