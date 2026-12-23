@@ -15,7 +15,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-from sync import Refused, digest, github, parse
+from sync import Refused, Unreached, digest, github, parse
 
 FONTS = "rizonesoft/ImpossibleFonts"
 ASSET, MAP, FONT = "iodine.zip", "iodine/docs/iodine-map.json", "iodine/fonts/ttf/Iodine-Regular.ttf"
@@ -37,10 +37,13 @@ def latest(ask=lambda path: github(path, FONTS)):
 
 def download(tag):
     """The archive, and never more of it than is allowed."""
-    done = subprocess.run(["curl", "--silent", "--show-error", "--fail", "--location", "--proto", "=https", "--max-time", "120", "--max-filesize", str(MOST), "--",
-                           f"https://github.com/{FONTS}/releases/download/{tag}/{ASSET}"], capture_output=True, timeout=150)
+    try:
+        done = subprocess.run(["curl", "--silent", "--show-error", "--fail", "--location", "--proto", "=https", "--max-time", "120", "--max-filesize", str(MOST), "--",
+                               f"https://github.com/{FONTS}/releases/download/{tag}/{ASSET}"], capture_output=True, timeout=150)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise Unreached(f"{ASSET} of {tag}: {error}") from None
     if done.returncode:
-        raise Refused(f"{ASSET} of {tag}: {done.stderr.decode(errors='replace').strip()[:200]}")
+        raise Unreached(f"{ASSET} of {tag}: {done.stderr.decode(errors='replace').strip()[:200]}")
     return done.stdout
 
 

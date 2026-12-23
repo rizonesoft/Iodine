@@ -465,6 +465,7 @@ class Stops(Case):
 class Push(Case):
     def setUp(self):
         super().setUp()
+        shutil.copy(ROOT / "family.json", self.home)
         self.sdk.commit()
         self.sync()
         self.keep()
@@ -500,6 +501,18 @@ class Push(Case):
         self.assertTrue(text.startswith("mine\n"))
         self.assertIn(f"**{many} symbols, ", text)
         self.assertIsNone(self.push(self.a))
+
+    def test_a_row_that_changed_on_main_stops_the_sync_there(self):
+        """This checkout still has the old row: what counts is the one beside the files that would be written."""
+        data = json.loads((self.b / "family.json").read_text())
+        next(r for r in data["rows"] if r["name"] == "symbols")["owner"] = "rizonesoft/Other"
+        (self.b / "family.json").write_text(json.dumps(data))
+        git(self.b, "commit", "-qam", "another owner")
+        git(self.b, "push", "-q", "origin", "HEAD:main")
+        before = self.count()
+        with self.assertRaisesRegex(sync.Refused, "says something else"):
+            self.push(self.a)
+        self.assertEqual(before, self.count())
 
     def recorded(self):
         return json.loads(git(self.origin, "show", "main:symbols/sync.json"))["commit"]

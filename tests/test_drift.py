@@ -94,7 +94,7 @@ class Whole(unittest.TestCase):
         at.sdk, at.url, at.brand = self.sdk.ask, str(self.sdk.place), self.brand
         at.fonts = lambda path: {"tag_name": "v9.9", "assets": [{"name": "iodine.zip", "digest": "sha256:" + "0" * 64}]}
         at.here = lambda path: dict(said)
-        at.letters = lambda: {"E74E"}
+        at.coverage = lambda: FONTS
         at.backlinks = lambda: [("Impossible OS", "website", "links here")]
         at.status = lambda address: 200
         return at
@@ -198,15 +198,15 @@ class Check(Whole):
     def test_a_look_at_the_forms_that_was_cut_short_is_told(self):
         rows = json.loads((self.home / "symbols/index.json").read_text())
         want, named = sum(len(r["styles"]) for r in rows), sum(len(r["styles"]) for r in rows if r.get("c"))
-        forms = {**dict.fromkeys(drift.FORMS[0], want), "c": named, **dict.fromkeys(drift.FORMS[2], next(len(r["styles"]) for r in rows if r["codepoint"] == "U+E74E"))}
+        forms = {**dict.fromkeys(drift.FORMS[0], want), "c": named, **dict.fromkeys(drift.FORMS[2], sum(len(r["styles"]) for r in rows if (r["codepoint"] or "")[2:] in FONTS["codes"]))}
         whole = json.dumps({"looked": want, "forms": forms})
         self.at.forms, fault = self.temp / "forms.jsonl", json.dumps({"symbol": "Save", "form": "png", "what": "wrong"})
-        for lines, states in ((whole, []), (f'{fault}\n{whole}', ["changed"]), (fault, ["changed", "unreachable"]), (f'{fault}\n{{"loo', ["unreachable"]), ("", ["unreachable"]), (json.dumps({"looked": want - 1, "forms": forms}), ["unreachable"]), (f'{{"looked":{want}}}', ["unreachable"]),
+        for lines, states in ((whole, []), (f'{fault}\n{whole}', ["changed"]), (fault, ["changed", "unreachable"]), (f'{fault}\n{{"loo', ["changed", "unreachable"]), ("", ["unreachable"]), (json.dumps({"looked": want - 1, "forms": forms}), ["unreachable"]), (f'{{"looked":{want}}}', ["unreachable"]),
                               *((json.dumps({"looked": want, "forms": {**forms, form: n}}), ["unreachable"]) for form, n in (("png", 0), ("svg", want - 1), ("xaml", 1), ("c", named + 1), ("angular", want))),
                               (json.dumps({"looked": want, "forms": {k: v for k, v in forms.items() if k not in drift.FORMS[2]}}), ["unreachable"] * 4)):
             self.at.forms.write_text(lines)
             with contextlib.redirect_stderr(io.StringIO()):
-                self.assertEqual(states, [f.state for f in drift.forms(self.at)], lines)
+                self.assertEqual(states, [f.state for f in drift.forms(self.at, FONTS)], lines)
 
     def test_an_answer_that_was_cut_off_is_no_answer(self):
         for code, said, status in ((0, "200", 200), (63, "200", 200), (18, "200", 0), (28, "200", 0), (0, "404", 404), (6, "000", 0)):
@@ -322,6 +322,14 @@ class Repair(Whole):
         self.assertEqual("repair: symbols as the source has it", git(self.home, "log", "-1", "--format=%s", commit))
         self.assertEqual(["icon"], list(self.states()))
 
+    def test_a_source_that_falls_silent_during_a_repair_is_no_failure(self):
+        self.plant(lambda home: (home / "identity/icon.svg").write_text("<svg x"))
+        with mock.patch.object(identity, "take", side_effect=Unreached("rate limit")):
+            commit, failed = self.push()
+        self.assertEqual((None, {}), (commit, failed))
+        self.assertIn(("unreachable", "rate limit"), {(f.state, f.what) for f in self.at.found["icon"]})
+        self.assertFalse(drift.remember({}, self.at.found, 0)["icon"]["seen"])
+
     def test_a_repair_that_stops_half_way_is_put_back_and_never_published(self):
         self.plant(lambda home: ((home / "symbols/regular/Save.svg").write_text("x"), (home / "docs/images/site-dark.png").write_bytes(b"x")))
         self.at.built = self.temp / "built"
@@ -377,6 +385,23 @@ class Repair(Whole):
                 commit, failed = self.push()
             self.assertEqual({}, failed)
             self.assertEqual(right, commit and git(self.home, "log", "-1", "--format=%s", commit))
+
+    def test_the_pictures_write_nothing_of_another_row(self):
+        def change(home):
+            data = json.loads((home / "family.json").read_text())
+            next(r for r in data["rows"] if r["name"] == "readme")["kind"] = "docs"
+            (home / "family.json").write_text(json.dumps(data))
+            (home / "README.md").write_text((home / "README.md").read_text().replace("3 symbols", "9 symbols"))
+            (home / "docs/images/site-dark.png").write_bytes(b"x")
+        self.plant(change)
+        self.at.built = self.temp / "built"
+        (self.at.built / "data").mkdir(parents=True)
+        (self.at.built / "data/build.json").write_text(json.dumps({"from": readme.source(self.home)}))
+        with mock.patch.object(readme, "run", lambda *command, **_: [(Path(command[3]) / name).write_bytes(b"new") for name in readme.PICTURES]), mock.patch.dict(drift.CHECKS, website=lambda at: []), mock.patch.object(self.at, "answer", lambda _: "/v9.9/iodine.zip"):
+            commit, failed = self.push()
+        self.assertEqual({}, failed)
+        self.assertEqual({"docs/images"}, {str(Path(p).parent) for p in git(self.home, "show", "--name-only", "--format=", commit).split()})
+        self.assertIn("9 symbols", (self.home / "README.md").read_text())
 
 
 class Issues(unittest.TestCase):
@@ -532,9 +557,12 @@ class Website(Small):
         (self.out / path).write_text(text.replace(old, new, 1))
 
     def test_every_symbol_has_its_place_and_nothing_else_has_one(self):
-        self.assertEqual([], drift.places(self.out, self.root))
+        look = lambda: drift.places(self.out, self.root, FONTS)
+        self.assertEqual([], look())
         svg = (self.root / "symbols/regular/Save.svg").read_text()
         inner = re.sub(r"^<svg[^>]*>|</svg>\n$", "", svg)
+
+        large = re.sub(r"^<svg[^>]*>|</svg>\n$", "", (self.root / "symbols/regular/Save.20.svg").read_text())
 
         def pack(change):
             def work():
@@ -560,6 +588,12 @@ class Website(Small):
             ("Save", "its page shows another drawing", lambda: self.edit("icons/Save/index.html", inner, "<path d='M0 0'/>")),
             ("Save", "its page speaks of something else", lambda: self.edit("icons/Save/index.html", "<h1>Save</h1>", "<h1>Add</h1>")),
             ("Save", "the list", lambda: self.edit("icons/index.html", "<li><a href=/icons/Save/>", "<li><a href=/icons/>")),
+            ("Save", "its line in the list shows another", lambda: self.edit("icons/index.html", "</svg>Save</a>", "</svg>Add</a>")),
+            ("Save", "its line in the list shows another", lambda: self.edit("icons/index.html", large, "")),
+            ("Save", "offers E700 (same), and the font has E74E (same)", lambda: self.edit("icons/Save/index.html", 'data-code="E74E"', 'data-code="E700"')),
+            ("Save", "offers E74E (older), and the font has E74E (same)", lambda: self.edit("icons/Save/index.html", 'data-shows="same"', 'data-shows="older"')),
+            ("Search", "offers E74E (same), and the font has none (none)", lambda: self.edit("icons/Search/index.html", '<div class="take"', '<div class="take" data-code="E74E" data-shows="same"')),
+            ("Save", "the filter of the browser does not say that the font has same", table(lambda rows: next(r for r in rows if r[0] == "Save").__setitem__(7, 1))),
             ("Save", "the sitemap", lambda: self.edit("sitemap.xml", "icons/Save/", "")),
             ("Save", "the browser", table(lambda rows: rows.remove(next(r for r in rows if r[0] == "Save")))),
             ("Save", "its cell shows another drawing", lambda: self.edit("data/regular-16.json", json.dumps(inner)[1:-1], "")),
@@ -578,10 +612,10 @@ class Website(Small):
         ):
             with self.subTest(symbol=symbol, words=words):
                 plant()
-                found = drift.places(self.out, self.root)
+                found = look()
                 self.assertTrue(any(name == symbol and words in what for name, what in found), found[:5])
                 self.make()
-                self.assertEqual([], drift.places(self.out, self.root))
+                self.assertEqual([], look())
 
     def test_a_wrong_export_is_found_in_each_form_by_the_name_of_its_symbol(self):
         def every(code=0):
@@ -610,6 +644,11 @@ class Website(Small):
             found = run()
             self.assertEqual({"Save"}, {f["symbol"] for f in found}, old)
             self.assertLessEqual({"svg", "html", "react", "vue", "svelte"}, {f["form"] for f in found}, old)
+        (self.out / "export.js").write_text(code.replace(end, "\nconst path = KINDS.svg.text; KINDS.svg.text = (d, look) => path(d, look).replace(/L(?=[0-9.]+ )/, 'l');" + end))
+        self.assertIn(("Save", "svg"), {(f["symbol"], f["form"]) for f in run()})         # a small l goes on from where it is: another drawing
+        for change, form, what in (("delete KINDS.vue;", "vue", "is not offered"), ("KINDS.angular = {...KINDS.vue};", "angular", "nobody checks it"), ("KINDS.xaml = {...KINDS.xaml, needs: 'c'};", "xaml", "does not ask for its code")):
+            (self.out / "export.js").write_text(code.replace(end, "\n" + change + end))
+            self.assertIn(("every symbol", form), {(f["symbol"], f["form"]) for f in run() if what in f["what"]})
         (self.out / "export.js").write_text(code)
         page = self.out / "icons/Save/index.html"
         page.write_text(re.sub(r'data-code="\w+"', 'data-code="F8FF"', page.read_text()))
@@ -648,7 +687,7 @@ class Website(Small):
         looked = self.root / "forms.jsonl"
         looked.write_text(json.dumps(self.looked()[0]))
         at = drift.At(self.root, self.out, looked)
-        at.home, at.letters = f"http://127.0.0.1:{server.server_port}/", lambda: set(FONTS["codes"])
+        at.home, at.coverage = f"http://127.0.0.1:{server.server_port}/", lambda: FONTS
         with mock.patch.object(live, "PACE", 5000):
             self.assertEqual([], drift.website(at))
             (copy / "icons/Save/index.html").write_text("old")
@@ -657,6 +696,8 @@ class Website(Small):
             shutil.copytree(self.out, copy, dirs_exist_ok=True)         # "publish" puts the whole build there again
             self.assertEqual([], drift.website(at))
             self.assertEqual([], drift.website(at))
+            with mock.patch.object(at, "coverage", side_effect=Unreached("no answer")):
+                self.assertEqual(["which characters the font has: no answer"], [f.what for f in drift.website(at)])
             at.forms = None
             self.assertEqual([("unreachable", "")], [(f.state, f.how) for f in drift.website(at)])
             at.home, at.forms = "http://127.0.0.1:9/", looked

@@ -113,6 +113,15 @@ class Shortcuts(unittest.TestCase):
             with mock.patch.multiple(shortcuts, BEFORE=before, read=lambda: now, powershell=lambda *_: f"{desk}\n", linux=Path, make=lambda _: seen.append((desk / old).read_bytes()), wrong=lambda *_: [], wanted=dict):
                 shortcuts.write()
             self.assertEqual([b"old"], seen)
+            # Cut off while the copy is thrown away: no half of it is left to be taken for the whole.
+            shortcuts.keep([desk], {}, before)
+
+            def cut(_, ignore_errors=False):
+                if not ignore_errors:
+                    raise OSError("cut off")
+            with mock.patch.object(shortcuts.shutil, "rmtree", cut), self.assertRaises(OSError):
+                shortcuts.forget(before)
+            self.assertFalse(before.exists())
             # Windows holds the file while the old one is put back: nothing is half written, the copy stays, --check says so, and the next run ends it.
             shortcuts.keep([desk], {}, before)
             (desk / old).write_bytes(b"new")

@@ -500,6 +500,7 @@ def sync(root, url=f"https://github.com/{SDK}.git", ask=github, say=print):
 def renewed(tree, url=f"https://github.com/{SDK}.git", ask=github, say=print):
     """The symbols of a worktree, and the counts in its README. Returns the subject and the paths of the commit."""
     from readme import put, written
+    agreed(tree, "symbols", SDK, ["symbols/"])          # the newest main may say something else than this checkout
     subject, readme = sync(tree, url, ask, say), tree / "README.md"
     if subject and readme.exists() and (text := written(tree).encode()) != readme.read_bytes():
         put({readme: text})
@@ -556,7 +557,6 @@ def main():
     parser.add_argument("--push", action="store_true", help="commit and push from a worktree of the newest main")
     args = parser.parse_args()
     try:
-        agreed(ROOT, "symbols", SDK, ["symbols/"])
         with locked(ROOT):
             if args.push:
                 commit = push(ROOT)
@@ -566,6 +566,7 @@ def main():
                     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
                         out.write(f"commit={commit or head}\npushed={'yes' if commit else ''}\n")
             else:
+                agreed(ROOT, "symbols", SDK, ["symbols/"])
                 sync(ROOT)
     except (Refused, OSError) as error:
         print(f"refused: {error}", file=sys.stderr)

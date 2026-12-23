@@ -16,6 +16,7 @@ const {symbols} = json(join(folder, 'data/symbols.json')), parts = Object.fromEn
 const theirs = new Map(json(join(source, 'index.json')).map(s => [s.name, s])), at = new Map(symbols.map((s, i) => [s[0], i]));
 const read = (name, style, n) => { const own = `${style}/${name}${n === 20 ? '.20' : ''}.svg`; try { return readFileSync(join(source, own), 'utf8'); } catch { return readFileSync(join(source, 'more', own), 'utf8'); } };
 const own = name => { try { return readFileSync(join(folder, 'icons', name, 'index.html'), 'utf8'); } catch { return ''; } }, offers = (page, what) => page.match(new RegExp(`<div class="take"[^>]* data-${what}="([^"]*)"`))?.[1] ?? '';
+const FORMS = JSON.parse(readFileSync(new URL('../forms.json', import.meta.url), 'utf8'));
 const aliases = new Map();
 for (const [code, name] of Object.entries(json(join(source, 'legacy-aliases.json')))) aliases.set(name, [...(aliases.get(name) ?? []), code.replace('U+', '')]);
 let faults = 0;
@@ -27,11 +28,15 @@ const shapes = text => {
   return [...text.replace(/^[^]*?(?=<svg)/, '').matchAll(/<(\/?)(svg|defs|mask|g|rect|path)\b([^>]*)/g)].map(([, end, tag, more]) => end + tag + [...more.matchAll(/\s:?([a-zA-Z-]+)=(?:"([^"]*)"|'([^']*)'|\{`([^`]*)`\})/g)]
     .map(([, k, ...v]) => [k.toLowerCase().replaceAll('-', ''), v.find(x => x !== undefined).replaceAll('`', '')])
     .filter(([k]) => tag !== 'svg' || k === 'viewbox' || k === 'width' || k === 'height')
-    .map(([k, v]) => { if (k === 'id') ids.push(v); return ` ${k}=${k === 'id' ? ids.length : k === 'mask' ? ids.indexOf(v.slice(5, -1)) + 1 : v.toLowerCase()}`; }).sort().join('')).join('\n');
+    .map(([k, v]) => { if (k === 'id') ids.push(v); return ` ${k}=${k === 'id' ? ids.length : k === 'mask' ? ids.indexOf(v.slice(5, -1)) + 1 : k === 'd' ? v : v.toLowerCase()}`; }).sort().join('')).join('\n');
 };
 const ACCENT = '#0078d4', asked = svg => svg.replace(/<path data-layer="accent"([^>]*)>/g, (_, more) => `<path${more.replaceAll('currentColor', ACCENT)}>`);
 const letter = {character: d => String.fromCodePoint(parseInt(d.code, 16)), css: d => `"\\${d.code}"`, xaml: d => `"&#x${d.code};"`, win32: d => `L"\\x${d.code}"`, c: d => d.c};
 const jobs = [];
+/* The forms are said a second time in tools/forms.json: one the website lost, or got without a check, is found. SVG as drawn is the file itself. */
+const meant = Object.values(FORMS).flat();
+for (const kind of new Set([...meant, ...Object.keys(KINDS)])) if (kind !== 'raw' && (!KINDS[kind] || !meant.includes(kind))) fault('every symbol', kind, KINDS[kind] ? 'is offered, and nobody checks it' : 'is not offered');
+for (const needs of ['c', 'code']) for (const kind of FORMS[needs]) if (KINDS[kind] && KINDS[kind].needs !== needs) fault('every symbol', kind, `does not ask for its ${needs}`);
 for (const [name, about] of theirs) {
   if (only.length && !only.includes(name)) continue;
   if (!at.has(name)) { fault(name, 'all', 'is not in the list of the website'); continue; }

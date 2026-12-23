@@ -1,0 +1,5 @@
+{
+ "all": ["svg", "html", "data", "react", "vue", "svelte", "png", "ico"],
+ "c": ["c"],
+ "code": ["character", "css", "xaml", "win32"]
+}

@@ -29,7 +29,7 @@ import live
 import readme
 import sync
 from readme import HERE, HOME, ROOT
-from sync import Refused, Unreached, digest, file_of, github, parse, run
+from sync import Refused, Unreached, blob, digest, file_of, github, parse, run
 from website import FIRST
 
 KINDS = ("copy", "pin", "made", "live", "docs")
@@ -38,7 +38,7 @@ KEPT = re.compile(r"\.(svg|png|ico|woff2?|ttf|zip)$")     # a file like this is 
 DAY, PATIENCE = 86400, 900      # PATIENCE: seconds for all files of the live website, with the rests GitHub asks for
 ONCE = "seen once"
 # Every form a symbol can be taken in, said here a second time: a form the website lost, or got without a check, is found.
-FORMS = ("svg", "html", "data", "react", "vue", "svelte", "png", "ico"), ("c",), ("character", "css", "xaml", "win32")
+FORMS = tuple(parse((ROOT / "tools/forms.json").read_bytes(), "tools/forms.json")[k] for k in ("all", "c", "code"))
 TAKEN = {"symbols": (sync.SDK, ["symbols/"]), "icon": (identity.BRAND, ["identity/"]), "font": (font.FONTS, [])}     # what the tools really do
 # how: "repair" makes it again, "publish" publishes, "person" becomes an issue, "again" becomes one when the next run
 # finds it too, "wait" is somebody else's next step
@@ -131,7 +131,11 @@ def website(at):
     """The built site symbol by symbol against the copy, and the live one against the built one."""
     if not at.built:
         return at.unbuilt()
-    found = [Found("changed", f"{name}: {what}", "person") for name, what in places(at.built, at.root)] + forms(at)
+    try:
+        fonts, found = at.coverage(), []
+    except Unreached as error:
+        fonts, found = None, [Found("unreachable", f"which characters the font has: {error}")]
+    found += [Found("changed", f"{name}: {what}", "person") for name, what in places(at.built, at.root, fonts)] + forms(at, fonts)
     wrong = live.settled(at.built, at.home, wait=PATIENCE, most=PATIENCE, again=lambda wrong: live.TOO_MANY in wrong.values())
     silent = [n for n, what in wrong.items() if what.startswith(("no answer", "not read", "status 5", "cut off"))]
     found += [Found("changed", f"{live.HOME}{name}: {what}", "publish") for name, what in wrong.items() if name not in silent]
@@ -140,25 +144,28 @@ def website(at):
     return found
 
 
-def forms(at):
+def forms(at, fonts):
     """What tools/browser/every.mjs found, whose last line tells how much it looked at: fewer is an answer nobody has."""
     if at.forms is None:
         return [Found("unreachable", "the exports were not looked at: no --forms <file> of tools/browser/every.mjs is given")]
     rows = parse((at.root / "symbols/index.json").read_bytes(), "index.json")
     want, named = (sum(len(r["styles"]) for r in some) for some in (rows, [r for r in rows if r.get("c")]))
+    said, found = [], []
     try:
-        said = [json.loads(line) for line in at.forms.read_text().splitlines()]
+        for line in at.forms.read_text().splitlines():
+            try:
+                said.append(json.loads(line))
+            except ValueError:
+                break           # cut off here: what stood before it was seen
         last = said.pop() if said and "looked" in said[-1] else {"looked": 0, "forms": {}}
+        found = [Found("changed", f"{f['symbol']}: {f['form']}: {f['what']}", "person") for f in said]
         done, forms, (all_of, c, letters) = last["looked"], dict(last["forms"]), FORMS
-        has, codes = at.letters(), {r["name"]: {r["codepoint"][2:]} if r["codepoint"] else set() for r in rows}
-        for code, name in parse((at.root / "symbols/legacy-aliases.json").read_bytes(), "legacy-aliases.json").items():
-            codes[name].add(code.removeprefix("U+"))
-        with_letter = sum(len(r["styles"]) for r in rows if codes[r["name"]] & has)      # by the release itself, not by the website
+        codes = known_codes(at.root, rows)          # by the release itself, not by the website
+        with_letter = sum(len(r["styles"]) for r in rows if set(codes[r["name"]]) & set(fonts["codes"])) if fonts else forms.get("character", 0)
         right = {**dict.fromkeys(all_of, want), **dict.fromkeys(c, named), **dict.fromkeys(letters, with_letter)}
         short = [f"{form}: {forms.get(form, 0)} of {right.get(form, 0)}" for form in sorted({*right, *forms}) if forms.get(form, 0) != right.get(form, 0)] if done == want else []
-        found = [Found("changed", f"{f['symbol']}: {f['form']}: {f['what']}", "person") for f in said]
     except (OSError, ValueError, KeyError, TypeError) as error:
-        done, short, found = 0, [], []
+        done, short = 0, []
         print(f"{at.forms}: {error!r}", file=sys.stderr)
     return found + ([] if done == want else [Found("unreachable", f"{done} of {want} drawings were looked at in every form")]) + [Found("unreachable", f"not every drawing was looked at as {line}") for line in short]
 
@@ -278,22 +285,33 @@ def read(root, guide):
 
 # The built website, symbol by symbol
 
-def places(built, root):
-    """[(symbol, what is wrong)]: each symbol of the copy stands everywhere it should, and nothing else does."""
+def known_codes(root, rows):
+    """{symbol: its code points}: its own first, then those it is an older name for."""
+    codes = {r["name"]: [r["codepoint"][2:]] if r["codepoint"] else [] for r in rows}
+    for code, name in parse((root / "symbols/legacy-aliases.json").read_bytes(), "legacy-aliases.json").items():
+        codes[name].append(code.removeprefix("U+"))
+    return codes
+
+
+def places(built, root, fonts=None):
+    """[(symbol, what is wrong)]: each symbol of the copy stands everywhere it should, and nothing else does.
+    With what the font's release has, also whether the page and the browser tell the right character and drawing."""
     def text(path):
         return (built / path).read_text(encoding="utf-8") if (built / path).is_file() else ""
     top, found = root / "symbols", []
     rows, moved = parse((top / "index.json").read_bytes(), "index.json"), parse((top / "moved.json").read_bytes(), "moved.json")
     wrong = lambda name, what: found.append((name, what))
     try:
-        listed = {s[0]: n for n, s in enumerate(parse((built / "data/symbols.json").read_bytes(), "data/symbols.json")["symbols"])}
+        told = parse((built / "data/symbols.json").read_bytes(), "data/symbols.json")["symbols"]
+        listed = {s[0]: n for n, s in enumerate(told)}
         drawings = {(style, n): parse((built / f"data/{style}-{n}.json").read_bytes(), style)["drawings"] for style in sync.STYLES for n in (16, 20)}
         with zipfile.ZipFile(built / "download/iodine-symbols.zip") as pack:
             packed = {n: pack.read(n) for n in pack.namelist() if n.endswith(".svg")}
     except (OSError, KeyError, IndexError, TypeError, zipfile.BadZipFile) as error:
         raise Refused(f"the data of the website is not whole: {error!r}") from None
     index, sitemap, first = text("icons/index.html"), text("sitemap.xml"), re.sub(r'(\bid="|url\(#)s\d+-', r"\1@", text("index.html"))
-    in_list = set(re.findall(r"<li><a href=/icons/(\w+)/>", index))
+    in_list = {name: rest for name, rest in re.findall(r"<li><a href=/icons/(\w+)/>(.*?)</a>", re.sub(r'(\bid="|url\(#)s\d+-', r"\1@", index))}
+    codes = known_codes(root, rows)
     in_map = set(re.findall(rf"<loc>{re.escape(HOME)}icons/(\w+)/</loc>", sitemap))
     pages = {p.parent.name for p in (built / "icons").glob("*/index.html")}
     files = {p.relative_to(built / "svg").as_posix() for p in (built / "svg").rglob("*.svg")}
@@ -313,6 +331,18 @@ def places(built, root):
         page = re.sub(r'(\bid="|url\(#)s\d+-', r"\1@", text(f"icons/{name}/index.html"))
         if name in pages and f"<h1>{name}</h1>" not in page:
             wrong(name, "its page speaks of something else")
+        at_20 = next((p.read_bytes() for part in (True, False) if (p := top / file_of(name, "regular", 20, part)).is_file()), None)
+        if name in in_list and at_20 is not None:
+            shape, label = re.fullmatch(r"(?:<svg[^>]*>(.*?)</svg>)?(.*)", in_list[name], re.S).groups()
+            if label != name or shape != re.sub(r'(\bid="|url\(#)', r"\1@", re.sub(r"^<svg[^>]*>|</svg>\n$", "", at_20.decode())):
+                wrong(name, "its line in the list shows another name or drawing")
+        if fonts and at_20 is not None:
+            code, shows = font.state(name, codes[name], fonts, blob(at_20))
+            offered = [m and m[1] for m in (re.search(rf'<div class="take"[^>]* data-{k}="([^"]*)"', page) for k in ("code", "shows"))]
+            if name in pages and [v or "" for v in offered] != [code or "", shows]:
+                wrong(name, f"its page offers {offered[0] or 'no character'} ({offered[1] or 'none'}), and the font has {code or 'none'} ({shows or 'none'})")
+            if name in listed and told[listed[name]][7:8] != [["", "other", "older", "same"].index(shows)]:
+                wrong(name, f"the filter of the browser does not say that the font has {shows or 'none'}")
         for style in row["styles"]:
             for size in (16, 20):
                 path, own = file_of(name, style, size, True), None
@@ -368,14 +398,9 @@ class At:
     def fonts(self, path):
         return github(path, font.FONTS)
 
-    def letters(self):
-        """The code points of the font's latest release."""
-        tag, sha = font.latest(self.fonts)
-        try:
-            archive = font.download(tag)
-        except (Refused, subprocess.TimeoutExpired) as error:
-            raise Unreached(str(error)) from None
-        return set(font.read(tag, sha, archive)["codes"])
+    def coverage(self):
+        """What the font's latest release has."""
+        return font.coverage()
 
     def here(self, path):
         return parse(run("gh", "api", f"repos/{HERE}{path}", timeout=60), "GitHub")
@@ -451,7 +476,10 @@ def repair(tree, at, failed, say=print):
                 done.append(name)
                 paths.extend(row["here"])
         except (Refused, OSError, subprocess.SubprocessError) as error:
-            failed[name] = str(error)
+            if isinstance(error, Unreached):        # nobody failed: the next run asks again, and after a day it is an issue
+                at.found[name].append(Found("unreachable", str(error)))
+            else:
+                failed[name] = str(error)
             say(f"not repaired: {name}: {error}")
             if before is not None:
                 for path in set(held(tree, row["here"])) - set(before):
@@ -477,8 +505,7 @@ def repair(tree, at, failed, say=print):
         if any(w.startswith("docs/images") for w in readme.stale(tree)) and at.built:
             if parse((at.built / "data/build.json").read_bytes(), "data/build.json").get("from") != readme.source(tree):
                 return say("pictures: the website changes with this repair, so its pictures are taken by the next run")
-            if readme.main(["--pictures", str(at.built)], tree):
-                raise Refused("the pictures could not be taken")
+            readme.put(readme.photographs(tree, at.built))
             return True
 
     # A batch the sync refuses is a fault of its source: an issue, not a repair that failed.

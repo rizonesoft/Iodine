@@ -150,7 +150,15 @@ def put_back(places, before=None):
         if data and not (there := linux(icon)).exists():       # the kit clears away what the new ones do not show
             there.parent.mkdir(parents=True, exist_ok=True)
             replace(there, base64.b64decode(data))
-    shutil.rmtree(before)
+    forget(before)
+
+
+def forget(before):
+    """In one step: half a copy would tell the next run to take away what it lacks."""
+    old = before.with_name(before.name + ".old")
+    shutil.rmtree(old, ignore_errors=True)
+    before.rename(old)
+    shutil.rmtree(old)
 
 
 def write():
@@ -168,7 +176,7 @@ def write():
     except BaseException:
         put_back(places)
         raise
-    shutil.rmtree(BEFORE)
+    forget(BEFORE)
 
 
 def make(desktop):

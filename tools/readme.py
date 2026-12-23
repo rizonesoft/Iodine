@@ -116,6 +116,17 @@ def put(files):
             new.unlink(missing_ok=True)
 
 
+def photographs(root, built):
+    """{path: bytes} of the pictures, taken of a website built from what is here, and of their record."""
+    if parse((built / "data/build.json").read_bytes(), "data/build.json").get("from") != source(root):
+        raise Refused(f"{built} is not built from what is here: build it again")
+    with tempfile.TemporaryDirectory() as place:
+        run("node", str(ROOT / "tools/browser/pictures.mjs"), str(built), place)
+        new = {name: (Path(place) / name).read_bytes() for name in PICTURES}
+    made = {"from": source(root), "files": {name: digest(data) for name, data in new.items()}}
+    return {**{root / "docs/images" / name: data for name, data in new.items()}, root / "docs/images/made.json": (json.dumps(made, indent=1) + "\n").encode()}
+
+
 def main(words, root=ROOT):
     try:
         if words == ["--check"]:
@@ -124,15 +135,7 @@ def main(words, root=ROOT):
             return 1 if found else 0
         if len(words) == 2 and words[0] == "--pictures":
             text = written(root)        # it refuses before anything is replaced
-            build = parse((Path(words[1]) / "data/build.json").read_bytes(), "data/build.json")
-            if build.get("from") != source(root):
-                raise Refused(f"{words[1]} is not built from what is here: build it again")
-            with tempfile.TemporaryDirectory() as place:
-                run("node", str(ROOT / "tools/browser/pictures.mjs"), words[1], place)
-                new = {name: (Path(place) / name).read_bytes() for name in PICTURES}
-            files = {name: digest(data) for name, data in new.items()}
-            put({**{root / "docs/images" / name: data for name, data in new.items()}, root / "README.md": text.encode(),
-                 root / "docs/images/made.json": (json.dumps({"from": source(root), "files": files}, indent=1) + "\n").encode()})
+            put({**photographs(root, Path(words[1])), root / "README.md": text.encode()})
             print("pictures and README.md written")
             return 0
         elif words:
