@@ -88,8 +88,8 @@ def shaped(said):
     text = lambda *values: all(isinstance(v, str) for v in values)
     try:
         rows, members = said["rows"], said["members"]
-        good = isinstance(rows, list) and isinstance(members, list) and all(
-            len(one) == 3 and text(*one[1:]) and one[1] in WORDS and (one[1] == WORDS[-1]) == (one[0]["kind"] == "live") and one[0]["consumer"] == ME and text(*(one[0][k] for k in ("kind", "owner", "to")), one[0].get("from", "")) for one in rows) and all(
+        good = isinstance(rows, list) and isinstance(members, list) and members and all(
+            len(one) == 3 and text(*one[1:]) and one[1] in WORDS and (one[1] == WORDS[-1]) == (one[0]["kind"] == "live") and one[0]["consumer"] == ME and text(*(one[0][k] for k in ("kind", "owner", "to")), one[0]["from"] if one[0]["kind"] in ("copy", "made", "pin") else "") for one in rows) and all(
             text(m["name"], m["short"], m["kind"]) and all(m[k] is None or text(m[k]) for k in ("site", "repository")) for m in members)
     except (KeyError, TypeError):
         good = False

@@ -19,7 +19,7 @@ import sys
 import tempfile
 import time
 import zipfile
-from collections import namedtuple
+from collections import Counter, namedtuple
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -47,7 +47,8 @@ TAKEN = {"symbols": (sync.SDK, ["symbols/"]), "icon": (identity.BRAND, ["identit
 Found = namedtuple("Found", "state what how key", defaults=("", ""))
 # The guides whose first line says to the SDK's own check what they were read against, and when.
 LINED = ("docs/use.md",)
-LINES = re.compile(r"\A(?:\s*<!-- page: .*? -->\r?\n)+")      # at the head alone: further down it is text, such as an example
+# All of them at the head, spoilt ones too. Further down such a line is text, for instance an example.
+LINES = re.compile(r"\A(?:\s*<!--\s*page:(?:.*?-->|.*)[ \t\r]*\n?)+")
 
 
 def table(root):
@@ -220,8 +221,10 @@ def of_family(at):
             found.append(Found("behind", what, "wait", row["to"]))
         elif word not in ("in step", "not looked at"):     # this very run may put it right
             found.append(Found("unreachable" if word == "unreachable" else "changed", what, "" if word == "unreachable" else "again", row["to"]))
-    ours = {(m["name"], m["short"], m["address"], f"https://github.com/{m['repository']}") for m in readme.family(at.root)}
-    theirs = {(m["name"], m["short"], m["site"], m["repository"]) for m in members if m["kind"] == "family" and m["short"] != family.ME}
+    links = [(m["name"], m["short"], m["address"], f"https://github.com/{m['repository']}") for m in readme.family(at.root)]
+    ours = set(links)
+    found += [Found("changed", f"family.json links {name} more than once", "person", f"link to {name}") for name, n in Counter(m[0] for m in links).items() if n > 1]
+    theirs = {(m["name"], m["short"], m["site"], m["repository"]) for m in members if m["kind"] == "family" and m["repository"] != f"https://github.com/{readme.HERE}"}
     found += [Found("changed", f"the family of Impossible SDK has {' '.join(map(str, m))}, and family.json does not", "person", f"link to {m[0]}") for m in sorted(theirs - ours, key=str)]
     return found + [Found("changed", f"family.json links {' '.join(m)}, and the family of Impossible SDK does not have it so", "person", f"link to {m[0]}") for m in sorted(ours - theirs)]
 

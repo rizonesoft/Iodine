@@ -92,8 +92,9 @@ class Asked(unittest.TestCase):
             family.ask(str(self.temp / "nothing"))
         with mock.patch.object(family.tempfile, "TemporaryDirectory", side_effect=OSError(28, "No space left on device")), self.assertRaisesRegex(Unreached, "No space"):
             self.ask()
-        for said in (None, [], {"rows": []}, {"rows": [[]], "members": []}, {"rows": [[{**ROWS[0], "consumer": "Sudoku"}, "in step", ""]], "members": []}, {"rows": [[ROWS[0], ["in step"], ""]], "members": []},
-                     {"rows": [[ROWS[0], "not looked at", ""]], "members": []}, {"rows": [[LIVE, "in step", ""]], "members": []}):
+        for said in (None, [], {"rows": []}, {"rows": [[]], "members": MEMBERS}, {"rows": [[{**ROWS[0], "consumer": "Sudoku"}, "in step", ""]], "members": MEMBERS}, {"rows": [[ROWS[0], ["in step"], ""]], "members": MEMBERS},
+                     {"rows": [[ROWS[0], "not looked at", ""]], "members": MEMBERS}, {"rows": [[LIVE, "in step", ""]], "members": MEMBERS},
+                     {"rows": [[ROWS[0], "in step", ""]], "members": []}, {"rows": [[{k: v for k, v in ROWS[0].items() if k != "from"}, "in step", ""]], "members": MEMBERS}):
             with self.assertRaises(Unreached, msg=said):
                 family.shaped(said)
 
@@ -166,11 +167,11 @@ class Compared(Whole):
             other, missing = sorted(self.look(lambda rows, _: rows[at][0].update({"from": "elsewhere"})), key=lambda f: "no row" in f.what)
             self.assertIn("elsewhere", other.what)
             self.assertIn(f"has no row for {to}", missing.what)
-            weaker, missing = sorted(self.look(lambda rows, _: rows[at][0].update(part=True)), key=lambda f: "no row" in f.what)
-            self.assertIn("part: true", weaker.what)
-            self.assertEqual({"person"}, {f.how for f in (gone, other, missing, weaker)})
-        (more,) = self.look(lambda rows, _: rows.append([{"kind": "copy", "owner": "ImpossibleBrand", "consumer": "Iodine", "from": "a.png", "to": "b.png"}, "in step", ""]))
-        self.assertIn("nothing here does: b.png", more.what)
+            (more,) = self.look(lambda rows, _: rows.append([{**ROWS[at], "to": "b.md"}, "in step", ""]))
+            self.assertIn(f"nothing here does: b.md, {kind}", more.what)
+            self.assertEqual({"person"}, {f.how for f in (gone, other, missing, more)})
+        weaker, missing = sorted(self.look(lambda rows, _: rows[0][0].update(part=True)), key=lambda f: "no row" in f.what)
+        self.assertIn("part: true", weaker.what)
         (live,) = self.look(lambda rows, _: rows.append([LIVE, "not looked at", ""]))
         self.assertIn("nothing here does: https://iodine", live.what)
         self.assertEqual(19, len(self.look(lambda rows, _: rows.clear())))
@@ -181,6 +182,13 @@ class Compared(Whole):
         self.assertIn("https://other.example/", found[0].what)
         (new,) = self.look(lambda _, members: members.append({"name": "Impossible New", "short": "New", "kind": "family", "site": None, "repository": None}))
         self.assertIn("Impossible New", new.what)
+
+        (namesake,) = self.look(lambda _, members: members.append({"name": "Impossible Other", "short": "Iodine", "kind": "family", "site": "https://other.example/", "repository": "https://github.com/rizonesoft/Other"}))
+        self.assertIn("Impossible Other", namesake.what)
+        links = drift.readme.family(self.home)
+        with mock.patch.object(drift.readme, "family", return_value=links + links[:1]):
+            (twice,) = self.look()
+        self.assertEqual((f"link to {links[0]['name']}", "person"), (twice.key, twice.how))
 
     def test_each_link_has_an_issue_of_its_own(self):
         opened, run = self.runs()
@@ -269,12 +277,12 @@ class Compared(Whole):
         body, day = good.split("\n", 1)[1], re.search(r"reviewed=(\S+)", good)[1]
         now = lambda: [f.what for f in drift.guides(self.at) if words in f.what]
         self.assertEqual([], now())
-        for bad in (body, "\n" + good, good.replace(day, "2020-01-01", 1), good.replace("site/export.js", "site/other.js", 1), good.split("\n")[0] + "\n\n" + good, good.replace(" -->\n", " -->\r\n", 1)):
+        for bad in (body, "\n" + good, good.replace(day, "2020-01-01", 1), good.replace("site/export.js", "site/other.js", 1), good.split("\n")[0] + "\n\n" + good, good.replace(" -->\n", " -->\r\n", 1), good.replace(" -->", "-->", 1), good.replace(" -->", "", 1)):
             guide.write_text(bad)
             self.assertEqual(1, len(now()), bad[:90])
             drift.read(self.home, name)
             self.assertEqual([], now())
-            self.assertEqual(1, guide.read_text().count("<!-- page: "))
+            self.assertEqual((1, body), (guide.read_text().count("<!-- page:"), guide.read_text().split("\n", 1)[1]))
         guide.write_text(body)
         drift.read(self.home, name)
         self.assertEqual(body, guide.read_text().split("\n", 1)[1])
