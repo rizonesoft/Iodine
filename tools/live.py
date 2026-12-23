@@ -119,6 +119,8 @@ class Links(HTMLParser):
         elif tag == "a" and not self.inert and dict(attrs).get("href"):
             self.found.add(dict(attrs)["href"].strip())
 
+    handle_startendtag = handle_starttag        # HTML knows no <template/>: the slash is ignored and the part is open
+
     def handle_endtag(self, tag):
         if tag in self.inert:
             while self.inert.pop() != tag:
@@ -134,8 +136,8 @@ def ours(address):
     return to.scheme == "https" and (to.netloc.lower() == urlsplit(HOME).netloc or to.netloc.lower() == "github.com" and to.path.rstrip("/").lower() == f"/{HERE}".lower())
 
 
-def bounded(end, *command):
-    """What a command answers, kept in memory: at most MOST bytes, and not after `end`. Returns (answer, what it says besides)."""
+def bounded(end, most, *command):
+    """What a command answers, kept in memory: at most `most` bytes, and not after `end`. Returns (answer, what it says besides)."""
     left = end - time.monotonic()
     if left <= 0:
         raise OSError("timed out")
@@ -143,10 +145,10 @@ def bounded(end, *command):
         late = threading.Timer(left, asked.kill)
         late.start()
         try:
-            body = asked.stdout.read(MOST + 1)
-            if len(body) > MOST:
+            body = asked.stdout.read(most + 1)
+            if len(body) > most:
                 asked.kill()
-                raise OSError(f"more than the maximum of {MOST} bytes")
+                raise OSError(f"more than the maximum of {MOST} bytes in all")
             said = asked.stderr.read(MOST).decode("utf-8", "replace")
             asked.wait()
         finally:
@@ -157,11 +159,12 @@ def bounded(end, *command):
 
 
 def read(address, proto="https"):
-    """A foreign page. The time holds for all of it, headers and redirects included, and the size for each answer."""
-    end, home = time.monotonic() + LONGEST, urlsplit(address).netloc
+    """A foreign page. The time holds for all of it, and so does the size: headers, redirects and their bodies included."""
+    end, left, home = time.monotonic() + LONGEST, MOST, urlsplit(address).netloc
     for _ in range(4):
-        body, said = bounded(end, "curl", "--silent", "--show-error", "--proto", f"={proto}", "--max-filesize", str(MOST), "--user-agent", "iodine-live",
+        body, said = bounded(end, left, "curl", "--silent", "--show-error", "--proto", f"={proto}", "--user-agent", "iodine-live",
                              "--write-out", "%{stderr}%{http_code} %{redirect_url}", "--", address)
+        left -= len(body)
         status, _, new = said.partition(" ")
         if status == "200":
             return body.decode("utf-8", "replace")
@@ -175,7 +178,7 @@ def read(address, proto="https"):
 
 def rendered(repository):
     """The README as GitHub shows it: what is a link there is a link."""
-    return bounded(time.monotonic() + LONGEST, "gh", "api", "-H", "Accept: application/vnd.github.html", f"repos/{repository}/readme")[0].decode("utf-8", "replace")
+    return bounded(time.monotonic() + LONGEST, MOST, "gh", "api", "-H", "Accept: application/vnd.github.html", f"repos/{repository}/readme")[0].decode("utf-8", "replace")
 
 
 def links(text):

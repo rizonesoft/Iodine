@@ -265,7 +265,8 @@ class Family(unittest.TestCase):
     def test_what_only_looks_like_a_link(self):
         for text in ('<!-- <a href="https://iodine.impossibleos.co/">I</a> -->', '<img src="https://iodine.impossibleos.co/">', '<a href="https://iodine.impossibleos.co.example/">I</a>',
                      '<a href="http://iodine.impossibleos.co/">I</a>', '<a href="https://github.com/rizonesoft/Iodine2">I</a>', '<a href="https://[">x</a>',
-                     *(f'<{tag}><p><a href="https://iodine.impossibleos.co/">I</a></{tag}>' for tag in live.Links.INERT)):
+                     *(f'<{tag}><p><a href="https://iodine.impossibleos.co/">I</a></{tag}>' for tag in live.Links.INERT),
+                     '<template/><a href="https://iodine.impossibleos.co/">I</a></template>'):
             with self.subTest(text):
                 self.assertEqual("no link", self.said("", text)[1])
 
@@ -299,6 +300,10 @@ class Family(unittest.TestCase):
                 ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: https://elsewhere.example/\r\nContent-Length: 0\r\n\r\n")
             elif path == "/round":
                 ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: /round\r\nContent-Length: 0\r\n\r\n")
+            elif path == "/much":                     # each answer is small enough, and both together are not
+                ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: /more\r\nContent-Length: 4000000\r\n\r\n" + b"x" * 4_000_000)
+            elif path == "/more":
+                ask.sendall(ok + b"Content-Length: 4000000\r\n\r\n" + b"x" * 4_000_000)
             elif path == "/slowly":                   # four steps in time, and all of them not
                 time.sleep(.9)
                 ask.sendall(b"HTTP/1.1 302 Found\r\nLocation: /slowly\r\nContent-Length: 0\r\n\r\n")
@@ -316,7 +321,7 @@ class Family(unittest.TestCase):
         home = served(self, answer).rstrip("/")
         self.assertEqual("here", live.read(home + "/on", "http"))
         with mock.patch.object(live, "LONGEST", 3):
-            for path, said in {"/away": "leads to", "/round": "on and on", "/long": "maximum", "/longer": "maximum", "/cut": "", "/slow": "timed out", "/slowly": "timed out"}.items():
+            for path, said in {"/away": "leads to", "/round": "on and on", "/long": "maximum", "/longer": "maximum", "/cut": "", "/slow": "timed out", "/slowly": "timed out", "/much": "maximum"}.items():
                 start = time.monotonic()
                 with self.subTest(path), self.assertRaisesRegex(OSError, "(?i)" + said):
                     live.read(home + path, "http")
