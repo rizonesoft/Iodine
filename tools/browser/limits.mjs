@@ -43,10 +43,9 @@ async function open(path, {view = DESKTOP, slow = false, before} = {}) {
   line.on('Network.requestWillBeSent', ({requestId, request, timestamp, wallTime}) => {
     if (/^(data|blob):/.test(request.url)) return;
     if (!request.url.startsWith(site.address + '/')) faults.push(`asks elsewhere: ${request.url}`);
-    asked.set(requestId, {url: request.url, bytes: 0, from: timestamp, wall: wallTime, parts: []});
+    asked.set(requestId, {url: request.url, bytes: 0, from: timestamp, wall: wallTime});
   });
   line.on('Network.responseReceived', ({requestId, response}) => { if (asked.has(requestId) && response.status >= 400) faults.push(`${response.status}: ${response.url}`); });
-  line.on('Network.dataReceived', ({requestId, timestamp, encodedDataLength}) => asked.get(requestId)?.parts.push([timestamp, encodedDataLength]));
   line.on('Network.loadingFinished', ({requestId, encodedDataLength, timestamp}) => { if (asked.has(requestId)) Object.assign(asked.get(requestId), {bytes: encodedDataLength, done: timestamp}); });
   line.on('Network.loadingFailed', ({requestId, errorText}) => { if (asked.has(requestId)) faults.push(`${errorText}: ${asked.get(requestId).url}`); });
   await line.send('Network.enable');
@@ -82,11 +81,10 @@ parts.weight = async () => {
     note(`first symbols${view === PHONE ? ' on a phone' : ''}`, at);
     await ready(page); await quiet(page);
     if (view === DESKTOP) {
-      /* Everything asked for by then counts, with as much of it as had come. */
+      /* Everything asked for by then counts whole, also what was still on its way: the same on a fast and on a busy machine. */
       const all = [...asked.values()], until = all[0].from + (began + at) / 1000 - all[0].wall, early = all.filter(a => a.from <= until);
       assert.equal(all[0].url, site.address + '/');
-      note('bytes to the first symbols', early.flatMap(a => a.parts).filter(([when]) => when <= until).reduce((sum, [, n]) => sum + n, 0) / 1024);
-      note('requests to the first symbols', early.length);
+      weigh('to the first symbols', early);
     }
     await end();
   }
