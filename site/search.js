@@ -36,7 +36,8 @@ export function distance(a, b, most) {
   return one[b.length];
 }
 
-/* symbols: [{name, meaning, role, fluent: [], codes: ['E74E'], other: []}]; words: {bell: ['notification']}. */
+/* symbols: [{name, meaning, role, fluent: [], codes: ['E74E'], other: []}]; words: {bell: ['notification']}, where a
+   key of several words, 'throw away', is a way to say its first word. */
 export function prepare(symbols, words = {}) {
   const book = new Map(), codes = new Map(), length = [], called = [];
   symbols.forEach((s, at) => {
@@ -57,8 +58,9 @@ export function prepare(symbols, words = {}) {
     for (const [word, weight] of mine) book.has(word) ? book.get(word).push([at, weight]) : book.set(word, [[at, weight]]);
     s.codes.forEach(c => codes.set(c, at));
   });
-  const also = new Map(Object.entries(words).map(([w, others]) => [stem(plain(w)), others.map(o => stem(plain(o)))]));
-  return {book, codes, also, length, called, name: symbols.map(s => plain(s.name))};
+  const several = Object.entries(words).filter(([w]) => w.includes(' ')).map(([w, [first]]) => [` ${w} `, ` ${first} `]);
+  const also = new Map(Object.entries(words).filter(([w]) => !w.includes(' ')).map(([w, others]) => [stem(plain(w)), others.map(o => stem(plain(o)))]));
+  return {book, codes, also, several, length, called, name: symbols.map(s => plain(s.name))};
 }
 
 function matches(index, token) {
@@ -97,7 +99,8 @@ export function find(index, question) {
   const code = /^(?:u\+|0x|\\u|\\|&#x)?([0-9a-f]{4,6});?$/i.exec(text)?.[1].toUpperCase()
     ?? ([...text].length === 1 && text.codePointAt(0) > 0xdfff ? text.codePointAt(0).toString(16).toUpperCase() : undefined);
   if (index.codes.has(code)) return [index.codes.get(code)];
-  let tokens = split(text);
+  const asked = index.several.reduce((all, [way, word]) => all.replaceAll(way, word), ` ${split(text).join(' ')} `);
+  let tokens = split(asked);
   if (tokens.some(t => !EMPTY.has(t))) tokens = tokens.filter(t => !EMPTY.has(t));
   const whole = tokens.join(''), said = split(text).join('');   /* "AddTo" is a name, though "to" says nothing */
   const hits = new Map();
