@@ -3,6 +3,10 @@
   {"name": "Impossible OS", "short": "OS", "address": "https://impossibleos.co/", "repository": "rizonesoft/impossible-os"},
   {"name": "Impossible SDK", "short": "SDK", "address": "https://sdk.impossibleos.co/", "repository": "rizonesoft/ImpossibleSDK"},
   {"name": "Impossible Brand", "short": "Brand", "address": "https://brand.impossibleos.co/", "repository": "rizonesoft/ImpossibleBrand"},
+  {"name": "Impossible Icons", "short": "Icons", "address": "https://icons.impossibleos.co/", "repository": "rizonesoft/ImpossibleIcons"},
+  {"name": "Impossible Cursors", "short": "Cursors", "address": "https://cursors.impossibleos.co/", "repository": "rizonesoft/ImpossibleCursors"},
+  {"name": "Impossible Wallpapers", "short": "Wallpapers", "address": "https://wallpapers.impossibleos.co/", "repository": "rizonesoft/ImpossibleWallpapers"},
+  {"name": "Impossible Sounds", "short": "Sounds", "address": "https://sounds.impossibleos.co/", "repository": "rizonesoft/ImpossibleSounds"},
   {"name": "Impossible Fonts", "short": "Fonts", "address": "https://fonts.impossibleos.co/", "repository": "rizonesoft/ImpossibleFonts"}
  ],
  "about": {"description": "The interface symbols of Impossible OS: browse, search and export them as SVG, PNG, code and font.", "homepage": "https://iodine.impossibleos.co", "topics": ["fluent-design", "icon-font", "icons", "impossible-os", "svg-icons", "ui-icons", "windows-11"]},
