@@ -19,7 +19,7 @@ import sys
 import tempfile
 import time
 import zipfile
-from collections import Counter, namedtuple
+from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -47,7 +47,7 @@ TAKEN = {"symbols": (sync.SDK, ["symbols/"]), "icon": (identity.BRAND, ["identit
 Found = namedtuple("Found", "state what how key", defaults=("", ""))
 # The guides whose first line says to the SDK's own check what they were read against, and when.
 LINED = ("docs/use.md",)
-LINE = re.compile(r"^<!-- page: .*? -->\r?\n", re.M)
+LINES = re.compile(r"\A(?:\s*<!-- page: .*? -->\r?\n)+")      # at the head alone: further down it is text, such as an example
 
 
 def table(root):
@@ -210,11 +210,10 @@ def of_family(at):
     rows, members = at.kin()
     # What else a row may say changes what it asks for: "part" lets files be missing.
     also = lambda row: ", ".join(f"{k}: {json.dumps(row[k])}" for k in sorted(set(row) - {"kind", "owner", "consumer", "from", "to"}))
-    want, there = relations(), Counter((r["kind"], r["owner"], r.get("from"), r["to"], also(r)) for r, _, _ in rows)
+    want, there = relations(), {(r["kind"], r["owner"], r.get("from"), r["to"], also(r)) for r, _, _ in rows}     # the SDK refuses a list with two rows for one place
     line = lambda kind, owner, source, to, more: f"{to}, {kind} from {owner}{f' {source}' if source else ''}{f', {more}' if more else ''}"
-    found = [Found("changed", f"the list of Impossible SDK has no row for {line(*r)}", "person", r[3]) for r in sorted(want - set(there), key=str)]
-    found += [Found("changed", f"the list of Impossible SDK has a row that nothing here does: {line(*r)}", "person", r[3]) for r in sorted(set(there) - want, key=str)]
-    found += [Found("changed", f"the list of Impossible SDK has {n} rows for {line(*r)}", "person", r[3]) for r, n in there.items() if n > 1]
+    found = [Found("changed", f"the list of Impossible SDK has no row for {line(*r)}", "person", r[3]) for r in sorted(want - there, key=str)]
+    found += [Found("changed", f"the list of Impossible SDK has a row that nothing here does: {line(*r)}", "person", r[3]) for r in sorted(there - want, key=str)]
     for row, word, more in rows:
         what = f"{row['to']} is {word}, says Impossible SDK{f' ({more})' if more else ''}"
         if word == "behind":        # the row of its own here repairs it, or tells for what it waits
@@ -223,8 +222,8 @@ def of_family(at):
             found.append(Found("unreachable" if word == "unreachable" else "changed", what, "" if word == "unreachable" else "again", row["to"]))
     ours = {(m["name"], m["short"], m["address"], f"https://github.com/{m['repository']}") for m in readme.family(at.root)}
     theirs = {(m["name"], m["short"], m["site"], m["repository"]) for m in members if m["kind"] == "family" and m["short"] != family.ME}
-    found += [Found("changed", f"the family of Impossible SDK has {' '.join(map(str, m))}, and family.json does not", "person") for m in sorted(theirs - ours, key=str)]
-    return found + [Found("changed", f"family.json links {' '.join(m)}, and the family of Impossible SDK does not have it so", "person") for m in sorted(ours - theirs)]
+    found += [Found("changed", f"the family of Impossible SDK has {' '.join(map(str, m))}, and family.json does not", "person", f"link to {m[0]}") for m in sorted(theirs - ours, key=str)]
+    return found + [Found("changed", f"family.json links {' '.join(m)}, and the family of Impossible SDK does not have it so", "person", f"link to {m[0]}") for m in sorted(ours - theirs)]
 
 
 def guides(at):
@@ -233,7 +232,7 @@ def guides(at):
     for name in LINED:
         text = (at.root / name).read_bytes().decode() if (at.root / name).is_file() else ""      # its line ends too are the SDK's
         said = re.match(r"<!-- page: .* reviewed=(\d{4}-\d\d-\d\d) ", text)
-        if name not in known or not said or not text.startswith(first_line(known[name], said[1])) or len(LINE.findall(text)) != 1:
+        if name not in known or not said or (LINES.match(text) or [""])[0] != first_line(known[name], said[1]):
             found.append(Found("changed", f"{name} does not begin with the line of `tools/drift.py --read {name}`", "person"))
     for name in table(at.root)[0]["guides"]["here"]:
         parts = [] if name in known else titles((at.root / name).read_text(encoding="utf-8"), 2) if (at.root / name).is_file() else [""]
@@ -329,7 +328,7 @@ def read(root, guide):
     data[guide], files = now, {}
     if guide in LINED:
         text = (root / guide).read_bytes().decode()
-        files[root / guide] = (first_line(now, time.strftime("%Y-%m-%d", time.gmtime())) + LINE.sub("", text)).encode()
+        files[root / guide] = (first_line(now, time.strftime("%Y-%m-%d", time.gmtime())) + LINES.sub("", text)).encode()
     readme.put({**files, root / "docs/sources.json": (json.dumps(data, indent=1) + "\n").encode()})
 
 

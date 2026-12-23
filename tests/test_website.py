@@ -1,4 +1,5 @@
 """The website: built whole from the copy, checked, and exchanged in one step."""
+import contextlib
 import html
 import io
 import json
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import font
 import website
+from sdk import git
 from sync import Refused, blob, digest, file_of
 
 MADE_OF = "a" * 40
@@ -65,9 +67,23 @@ class Commit(Small):
         self.assertEqual(MADE_OF, said["commit"])
         self.assertEqual({name: digest(data) for name, data in files.items() if name != "site.json" and not name.startswith("svg/")}, said["files"])
         self.assertEqual(sorted(files), json.loads(files["data/files.json"]))
+        metas = lambda data: re.findall(r'<meta name="commit" content="([^"]*)">', data.decode())
+        self.assertEqual([mark.decode()], metas(files["index.html"]))
+        self.assertEqual([], [name for name, data in files.items() if name.endswith(".html") and name != "index.html" and metas(data)])
         of_sdk = json.loads((self.root / "symbols/sync.json").read_text())["commit"]
         self.assertIn(of_sdk.encode(), files["index.html"])
         self.assertEqual(of_sdk, json.loads(files["data/symbols.json"])["commit"])
+
+    def test_a_build_names_the_commit_of_its_checkout(self):
+        git(self.root, "init", "-q")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "x")
+        head = git(self.root, "rev-parse", "HEAD")
+        with mock.patch.object(website, "ROOT", self.root), mock.patch.object(website.font, "coverage", return_value=FONTS), \
+                mock.patch.object(sys, "argv", ["website.py", "--out", str(self.root / "out")]), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, website.main())
+        self.assertEqual(head, json.loads((self.root / "out/site.json").read_text())["commit"])
+        self.assertIn(f'<meta name="commit" content="https://github.com/rizonesoft/Iodine/commit/{head}">', (self.root / "out/index.html").read_text())
 
     def test_another_commit_changes_these_two_files_alone_and_no_commit_is_refused(self):
         first, second = self.build(), website.Site(self.root, FONTS, "b" * 40).build()

@@ -8,7 +8,7 @@ Format and rules: `todo/README.md`. Run sections with the `process-plan`, `proce
 
 ### Phase 1: Symbols and website
 
-Sections: 8 | Checklist items: 66
+Sections: 8 | Checklist items: 67
 
 | Status | Reference  | Deliverable                                        | Needs       | Items |
 | ------ | ---------- | -------------------------------------------------- | ----------- | ----- |
@@ -19,8 +19,8 @@ Sections: 8 | Checklist items: 66
 | [x]    | D01 T01 §5 | Drift detection and repair of everything published | none        | 10    |
 | [x]    | D01 T01 §6 | Speed and resource limits                          | none        | 7     |
 | [ ]    | D01 T01 §7 | Rows of the family list, read and answered here    | none        | 8     |
-| [ ]    | D01 T01 §8 | The row of the website in the family list          | third-party | 4     |
+| [ ]    | D01 T01 §8 | The row of the website in the family list          | third-party | 5     |
 
 Progress: 6/8 verified sections, 1 ready to run now.
 
-Checklist: 60/66 items completed (includes Commit items).
+Checklist: 60/67 items completed (includes Commit items).

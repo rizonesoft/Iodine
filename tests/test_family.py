@@ -92,7 +92,8 @@ class Asked(unittest.TestCase):
             family.ask(str(self.temp / "nothing"))
         with mock.patch.object(family.tempfile, "TemporaryDirectory", side_effect=OSError(28, "No space left on device")), self.assertRaisesRegex(Unreached, "No space"):
             self.ask()
-        for said in (None, [], {"rows": []}, {"rows": [[]], "members": []}, {"rows": [[{**ROWS[0], "consumer": "Sudoku"}, "in step", ""]], "members": []}, {"rows": [[ROWS[0], ["in step"], ""]], "members": []}):
+        for said in (None, [], {"rows": []}, {"rows": [[]], "members": []}, {"rows": [[{**ROWS[0], "consumer": "Sudoku"}, "in step", ""]], "members": []}, {"rows": [[ROWS[0], ["in step"], ""]], "members": []},
+                     {"rows": [[ROWS[0], "not looked at", ""]], "members": []}, {"rows": [[LIVE, "in step", ""]], "members": []}):
             with self.assertRaises(Unreached, msg=said):
                 family.shaped(said)
 
@@ -137,7 +138,7 @@ class Asked(unittest.TestCase):
 
     def test_the_table_is_told_and_only_a_whole_one_is_good(self):
         for word, code in (("in step", 0), ("not looked at", 0), ("behind", 1)):
-            with mock.patch.object(family, "ask", return_value=([[ROWS[0], word, "a\x1b[2Jb"]], [])), contextlib.redirect_stdout(io.StringIO()) as out:
+            with mock.patch.object(family, "ask", return_value=([[ROWS[0] if word != "not looked at" else LIVE, word, "a\x1b[2Jb"]], [])), contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(code, family.main([]))
             self.assertIn(word, out.getvalue())
             self.assertNotIn("\x1b", out.getvalue())
@@ -165,11 +166,9 @@ class Compared(Whole):
             other, missing = sorted(self.look(lambda rows, _: rows[at][0].update({"from": "elsewhere"})), key=lambda f: "no row" in f.what)
             self.assertIn("elsewhere", other.what)
             self.assertIn(f"has no row for {to}", missing.what)
-            (twice,) = self.look(lambda rows, _: rows.append(rows[at]))
-            self.assertIn(f"has 2 rows for {to}", twice.what)
             weaker, missing = sorted(self.look(lambda rows, _: rows[at][0].update(part=True)), key=lambda f: "no row" in f.what)
             self.assertIn("part: true", weaker.what)
-            self.assertEqual({"person"}, {f.how for f in (gone, other, missing, twice, weaker)})
+            self.assertEqual({"person"}, {f.how for f in (gone, other, missing, weaker)})
         (more,) = self.look(lambda rows, _: rows.append([{"kind": "copy", "owner": "ImpossibleBrand", "consumer": "Iodine", "from": "a.png", "to": "b.png"}, "in step", ""]))
         self.assertIn("nothing here does: b.png", more.what)
         (live,) = self.look(lambda rows, _: rows.append([LIVE, "not looked at", ""]))
@@ -182,6 +181,18 @@ class Compared(Whole):
         self.assertIn("https://other.example/", found[0].what)
         (new,) = self.look(lambda _, members: members.append({"name": "Impossible New", "short": "New", "kind": "family", "site": None, "repository": None}))
         self.assertIn("Impossible New", new.what)
+
+    def test_each_link_has_an_issue_of_its_own(self):
+        opened, run = self.runs()
+        one, two = (m["name"] for m in [m for m in MEMBERS if m["kind"] == "family" and m["short"] != "Iodine"][:2])
+        other = lambda *names: [{**m, "site": "https://other.example/"} if m["name"] in names else m for m in MEMBERS]
+        titles = [f"Drift: family: link to {name}" for name in (one, two)]
+        run(0, members=other(one, two))
+        self.assertEqual(sorted(titles), sorted(opened))
+        run(6, members=other(two))
+        self.assertEqual(titles[1:], list(opened))
+        run(12)
+        self.assertEqual({}, opened)
 
     def test_where_each_word_leads(self):
         for word, at, state, how in (("behind", 0, "behind", "wait"), ("changed", 0, "changed", "again"), ("missing", 1, "changed", "again"), ("gone", 0, "changed", "again"), ("unreachable", 0, "unreachable", "")):
@@ -204,11 +215,11 @@ class Compared(Whole):
             elif not path.endswith("comments"):
                 opened[list(opened)[int(path.split("/")[1])]] = data["body"]
 
-        def run(hour, forget=False, silent=False, **words):
+        def run(hour, forget=False, silent=False, members=MEMBERS, **words):
             nonlocal known
             known = {} if forget else json.loads(json.dumps(known))
             rows = [[r, *words.get(re.sub(r"\W", "_", r["to"]), ("in step", ""))] for r in ROWS]
-            self.at.kin = lambda: (rows, MEMBERS)
+            self.at.kin = lambda: (rows, members)
             found = {"family": [drift.Found("unreachable", "no answer")] if silent else drift.of_family(self.at)}
             found, once = drift.confirmed(found, known)
             found = drift.apart(found, known)
@@ -258,7 +269,7 @@ class Compared(Whole):
         body, day = good.split("\n", 1)[1], re.search(r"reviewed=(\S+)", good)[1]
         now = lambda: [f.what for f in drift.guides(self.at) if words in f.what]
         self.assertEqual([], now())
-        for bad in (body, "\n" + good, good.replace(day, "2020-01-01", 1), good.replace("site/export.js", "site/other.js", 1), good + good.split("\n")[0] + "\n", good.replace(" -->\n", " -->\r\n", 1)):
+        for bad in (body, "\n" + good, good.replace(day, "2020-01-01", 1), good.replace("site/export.js", "site/other.js", 1), good.split("\n")[0] + "\n\n" + good, good.replace(" -->\n", " -->\r\n", 1)):
             guide.write_text(bad)
             self.assertEqual(1, len(now()), bad[:90])
             drift.read(self.home, name)
@@ -267,6 +278,11 @@ class Compared(Whole):
         guide.write_text(body)
         drift.read(self.home, name)
         self.assertEqual(body, guide.read_text().split("\n", 1)[1])
+        example = "\r\n" + body + '\n```html\n<!-- page: sources="a" reviewed=2020-01-01 -->\n```\n'
+        guide.write_bytes((good.split("\n")[0] + "\n" + example).encode())
+        self.assertEqual([], now())
+        drift.read(self.home, name)
+        self.assertEqual(example.encode(), guide.read_bytes().split(b"\n", 1)[1])
         drift.read(self.home, "CONTRIBUTING.md")
         self.assertNotIn("<!-- page:", (self.home / "CONTRIBUTING.md").read_text())
 
@@ -294,6 +310,35 @@ class Compared(Whole):
         self.assertNotEqual(first[0], second[0])
         self.assertTrue("reviewed=2026-12-24 " in first[0] and "reviewed=2026-12-24 " in second[0])
         self.assertEqual(first[1], second[1])
+
+    def test_the_sdk_takes_the_second_reading_of_a_day_for_the_newest(self):
+        """changed_since in tools/site/pages.py of Impossible SDK, 8a4589b7, asks git these two questions."""
+        source, days = "site/export.js", iter(range(8, 20))
+        clock = mock.patch.object(drift.time, "strftime", lambda *_: "2026-12-24")
+        clock.start()
+        self.addCleanup(clock.stop)
+        ask = lambda *words: git(self.home, *words).strip()
+
+        def commit():
+            when = f"2026-12-24T{next(days):02}:00:00Z"
+            with mock.patch.dict(os.environ, {"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}):
+                git(self.home, "add", "-A")
+                git(self.home, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "x")
+
+        def changed():
+            read = [ask("log", "-1", "--format=%H", *how, "--", "docs/use.md") for how in (["--pickaxe-regex", "-S", 'reviewed="?2026-12-24'], ["--before=2026-12-24T23:59:59"])]
+            return ask("diff", "--name-only", ask("log", "-1", "--topo-order", "--format=%H", *filter(None, read), "--", "docs/use.md"), "--", source)
+        if not (self.home / ".git").exists():
+            git(self.home, "init", "-q", "-b", "main")
+        drift.read(self.home, "docs/use.md")
+        commit()
+        self.assertEqual("", changed())
+        (self.home / source).write_text("// other\n")
+        commit()
+        self.assertEqual(source, changed())
+        drift.read(self.home, "docs/use.md")
+        commit()
+        self.assertEqual("", changed())
 
 
 if __name__ == "__main__":
