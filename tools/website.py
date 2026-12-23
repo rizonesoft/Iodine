@@ -14,6 +14,7 @@ import math
 import os
 import re
 import sys
+import time
 import zipfile
 from collections import Counter, defaultdict
 from html import escape
@@ -201,7 +202,6 @@ class Site:
         self.files.update({f"svg/{path}": svg for path, svg in self.drawn.items()})
         self.files["download/iodine-symbols.zip"] = self.whole(licence)
         self.files["CNAME"] = HOME.removeprefix("https://").encode() + b"\n"
-        self.files[".nojekyll"] = b""
         self.files["robots.txt"] = f"User-agent: *\nAllow: /\nSitemap: {HOME}/sitemap.xml\n".encode()
         addresses = ["", "icons/"] + [f"icons/{s['name']}/" for s in self.symbols]
         self.files["sitemap.xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
@@ -280,16 +280,30 @@ def write(files, out):
             discard(place)
 
 
+def measured(files, batch, begun):
+    """What a build used, for tools/browser/limits.mjs: the most memory is Linux's own count, in KB."""
+    import resource     # Windows has none, and needs none to build
+    return {"batch": batch, "files": len(files), "bytes": sum(map(len, files.values())), "ms": round((time.monotonic() - begun) * 1000), "memory": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024}
+
+
 def main():
+    begun = time.monotonic()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--font", type=Path)
+    parser.add_argument("--measure", type=Path, metavar="REPORT", help="write what the build used")
     given = parser.parse_args()
     try:
         fonts = parse(given.font.read_bytes(), str(given.font)) if given.font else font.coverage()
+        if given.measure:
+            given.measure.unlink(missing_ok=True)       # a build that stops leaves no report of an older one
         site = Site(ROOT, fonts)
         files = site.build()
         write(files, given.out.absolute())
+        if given.measure:
+            beside = given.measure.with_name(given.measure.name + ".new")
+            beside.write_bytes(compact(measured(files, site.batch, begun)))
+            beside.replace(given.measure)
         print(f"{len(site.symbols)} symbols, {len(files)} files, {sum(map(len, files.values())) >> 20} MB, batch {site.batch}")
     except (Refused, OSError) as error:
         print(f"refused: {error}", file=sys.stderr)

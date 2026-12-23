@@ -1,0 +1,133 @@
+"""The limits of speed and resources: which there are, that each can be passed, and that a slower website is found out."""
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from test_website import FONTS, ROOT, Small
+import website
+
+NAMES = {
+    "first symbols", "first symbols on a phone", "a key", "a key on a phone", "a step of scrolling",
+    "bytes to the first symbols", "requests to the first symbols", "bytes of the browser", "requests of the browser", "bytes of a symbol's page", "requests of a symbol's page",
+    "memory kept by 1,000 searches", "memory kept by 200 opened symbols", "memory kept by 100 exports",
+    "a ZIP of all symbols", "most memory for a ZIP of all symbols", "a build", "most memory of a build", "size of the website", "files of the website",
+}
+LIMITS = json.loads((ROOT / "tools/limits.json").read_text())
+
+
+def table(limits, measured):
+    """(lines, wrong) of tools/browser/table.mjs, or what it refuses."""
+    code = f"import {{limits, compare}} from {json.dumps((ROOT / 'tools/browser/table.mjs').as_uri())}; let all = ''; for await (const part of process.stdin) all += part; const [l, m] = JSON.parse(all); const {{lines, wrong}} = compare(limits(JSON.stringify(l)), new Map(m)); console.log(JSON.stringify([lines, wrong]));"
+    done = subprocess.run(["node", "--input-type=module", "-e", code], input=json.dumps([limits, list(measured.items())]), capture_output=True, text=True, timeout=30)
+    return json.loads(done.stdout) if done.returncode == 0 else re.search(r"Error: (.*)", done.stderr)[1]
+
+
+class Table(unittest.TestCase):
+    def test_no_limit_and_no_measurement_goes_missing(self):
+        """By name, so that taking one out of the file and out of the tool together is found too."""
+        self.assertEqual(NAMES, {row["name"] for row in LIMITS})
+        code = (ROOT / "tools/browser/limits.mjs").read_text()
+        for name in NAMES:
+            stem = re.sub(r" on a phone$|^(bytes|requests) ", "", name)
+            self.assertIn(stem, code)
+        for name in ("everySymbolInTheGrid", "search"):
+            self.assertIn(f"async {name}(", (ROOT / "tools/browser/check.mjs").read_text())
+
+    def test_the_promises_that_stood_before_are_never_widened(self):
+        self.assertEqual({"first symbols": 1000, "a key": 50, "a step of scrolling": 50}, {row["name"]: row["limit"] for row in LIMITS if row["name"] in ("first symbols", "a key", "a step of scrolling")})
+
+    def test_each_limit_is_passed_by_its_own_name(self):
+        right = {row["name"]: row["limit"] for row in LIMITS}
+        lines, wrong = table(LIMITS, right)
+        self.assertEqual((len(NAMES), []), (len(lines), wrong))
+        for row in LIMITS:
+            _, wrong = table(LIMITS, {**right, row["name"]: row["limit"] * 1.01})
+            self.assertEqual([row["name"]], [w.split(":")[0] for w in wrong])
+            left = {n: v for n, v in right.items() if n != row["name"]}
+            self.assertEqual([f"{row['name']}: was not measured"], table(LIMITS, left)[1])
+        self.assertEqual(["something: has no limit"], table(LIMITS, {**right, "something": 1})[1])
+        self.assertEqual(["a key: null is no measurement"], table(LIMITS, {**right, "a key": None})[1])
+
+    def test_a_wrong_file_of_limits_is_refused(self):
+        for change in ({"limit": 0}, {"limit": "50"}, {"unit": ""}, {"why": " "}, {"name": LIMITS[1]["name"]}):
+            self.assertRegex(table([{**LIMITS[0], **change}, *LIMITS[1:]], {}), "limits.json")
+
+    def test_they_run_alone_and_before_the_publication(self):
+        text = (ROOT / ".github/workflows/pages.yml").read_text()
+        build, deploy = text.split("\n  deploy:\n")
+        steps = [build.index(part) for part in ("--measure measured.json", "check.mjs _site symbols", "limits.mjs _site symbols --build measured.json", "upload-pages-artifact")]
+        self.assertEqual(sorted(steps), steps)
+        self.assertNotIn("continue-on-error", text)
+        self.assertNotIn("|| true", build)
+        self.assertRegex(deploy, r"^    needs: build\n")
+
+
+class Build(Small):
+    def test_the_report_is_of_this_build(self):
+        files = self.build()
+        batch = json.loads(files["data/symbols.json"])["batch"]
+        said = website.measured(files, batch, 0)
+        self.assertEqual((batch, len(files), sum(map(len, files.values()))), (said["batch"], said["files"], said["bytes"]))
+        self.assertGreater(said["memory"], 10 << 20)
+        double = website.measured({**files, **{"twice/" + n: d for n, d in files.items()}}, batch, 0)
+        self.assertEqual(said["bytes"] * 2, double["bytes"])
+
+
+class Slower(unittest.TestCase):
+    """The whole website with a fault for each kind of measurement, in a real browser."""
+    def test_a_slower_website_is_found_out_by_name(self):
+        place = Path(tempfile.mkdtemp(prefix="iodine-"))
+        self.addCleanup(shutil.rmtree, place, True)
+        site = website.Site(ROOT, FONTS)
+        files = site.build()
+
+        def add(path, text, before=b""):
+            self.assertTrue(before in files[path])
+            files[path] = files[path].replace(before, text.encode() + before, 1) if before else files[path] + text.encode()
+        noise = os.urandom(150000).hex()
+        add("index.html", f"<!--{noise}--><script>{{ const until = performance.now() + 1200; while (performance.now() < until); }}</script>", b"<main")
+        add("icons/Save/index.html", f"<!--{noise}--><img alt=\"\" src=\"/large.png\">", b"</body>") if b"</body>" in files["icons/Save/index.html"] else add("icons/Save/index.html", f"<!--{noise}--><img alt=\"\" src=\"/large.png\">")
+        files["large.png"] = os.urandom(300000)
+        add("app.js", """
+{ const slow = ms => { const until = performance.now() + ms; while (performance.now() < until); }, kept = window.kept = [], keep = () => kept.push(Array.from({length: 3000}, Math.random));
+  /* The number is right at once, and the drawings come later: only for keys. */
+  let typed = false;
+  addEventListener('keydown', () => { typed = true; }, true); addEventListener('keyup', () => { typed = false; }, true);
+  new MutationObserver(() => { if (typed) document.querySelectorAll('#grid .cell svg').forEach(s => { const inside = [...s.childNodes]; s.replaceChildren(); setTimeout(() => s.append(...inside), 250); }); }).observe(document.querySelector('#count'), {childList: true});
+  addEventListener('scroll', () => slow(80));
+  document.addEventListener('input', e => { if (e.target.id === 'q') keep(); }, true);
+  document.addEventListener('click', e => { if (e.target.closest?.('.cell, .take button')) for (let n = 0; n < 9; n++) keep(); }, true);
+  addEventListener('load', () => { for (let n = 0; n < 12; n++) new Image().src = '/large.png?' + n; }); }
+""")
+        text = files["export.js"].decode()
+        self.assertIn("export const pack = (all, commit, licence) => {", text)
+        files["export.js"] = text.replace("export const pack = (all, commit, licence) => {", "export const pack = (all, commit, licence) => {\n  globalThis.held = new Uint8Array(6e8).fill(1); { const until = performance.now() + 9000; while (performance.now() < until); }").encode()
+        batch = json.loads(files["data/symbols.json"])["batch"]
+        website.write(files, place / "site")
+        report = website.measured(files, batch, 0)
+        (place / "report.json").write_text(json.dumps({**report, "ms": 10 ** 9, "memory": 10 ** 12}))
+
+        def run(name="report.json"):
+            done = subprocess.Popen(["node", str(ROOT / "tools/browser/limits.mjs"), str(place / "site"), str(ROOT / "symbols"), "--build", str(place / name)], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                said, _ = done.communicate(timeout=400)
+            finally:
+                if done.poll() is None:
+                    os.killpg(done.pid, 9)
+            return done.returncode, said
+        code, said = run()
+        over = {line[5:].split(":")[0] for line in said.splitlines() if line.startswith("OVER ")}
+        self.assertEqual((1, NAMES - {"size of the website", "files of the website", "requests to the first symbols"}), (code, over - {"requests to the first symbols"}), said[-4000:])       # how many come first is chance
+        (place / "old.json").write_text(json.dumps({**report, "batch": "0" * 12}))
+        code, said = run("old.json")
+        self.assertEqual(1, code)
+        self.assertIn("tells of another build", said)
+
+
+if __name__ == "__main__":
+    unittest.main()

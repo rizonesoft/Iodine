@@ -61,12 +61,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 tools/website.py --out _site
+          python3 tools/website.py --out _site --measure measured.json
           echo "batch=$(python3 -c 'import json; print(json.load(open("_site/data/symbols.json"))["batch"])')" >> "$GITHUB_OUTPUT"
       - name: Browsers
         run: tools/browser/install.sh chromium firefox webkit
       - name: Test what will be published
         run: node tools/browser/check.mjs _site symbols
+      - name: Speed and use of resources, each beside its limit
+        run: node tools/browser/limits.mjs _site symbols --build measured.json
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

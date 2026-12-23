@@ -56,6 +56,10 @@ class Small(unittest.TestCase):
 
 
 class Pages(Small):
+    def test_every_file_is_one_that_github_publishes(self):
+        """Its upload leaves out what begins with a dot, so the live website could never be equal."""
+        self.assertEqual([], [f for f in self.build() if any(part.startswith(".") for part in f.split("/"))])
+
     def test_two_builds_are_the_same_and_every_symbol_has_its_page(self):
         files = self.build()
         self.assertEqual(files, self.build())

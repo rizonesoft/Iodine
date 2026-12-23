@@ -50,16 +50,6 @@ const clipboard = page => page.addInitScript(() => {
   Object.defineProperty(navigator, 'clipboard', {value: {writeText: take, write: async ([item]) => { const [[type, blob]] = Object.entries(item.data); const made = await blob; if (made.type !== type) throw new Error(made.type); await take(type); }}});
 });
 
-/* What a page works, in milliseconds of its own processor time: other work on the machine does not count.
-   `waited` is what the same tasks stood still, ready to run, because other programs had the processor. */
-async function worker(page) {
-  const lines = [];
-  for (const timeDomain of ['threadTicks', 'timeTicks']) { lines.push(await page.context().newCDPSession(page)); await lines.at(-1).send('Performance.enable', {timeDomain}); }
-  const all = () => Promise.all(lines.map(async line => (await line.send('Performance.getMetrics')).metrics.find(m => m.name === 'TaskDuration').value * 1000));
-  const work = async act => { const from = await all(); await act(); const to = await all(); work.waited = Math.max(0, to[1] - from[1] - (to[0] - from[0])); return to[0] - from[0]; };
-  return work;
-}
-
 async function faults(page) {
   await page.evaluate(axe.source);
   /* The shapes inside a drawing are no content, as long as each drawing is hidden: that is seen first, and then axe is spared thousands of them. */
@@ -105,10 +95,8 @@ const checks = {
         return document.body.scrollHeight;
       };
     });
-    const work = await worker(page);
-    let most = 0;
     for (let y = 0, end = 1; y <= end; y += 630) {
-      most = Math.max(most, await work(() => page.evaluate(y => go(y), y)));
+      await page.evaluate(y => go(y), y);
       end = await page.evaluate(() => look());
     }
     const seen = await page.evaluate(() => ({names: [...window.seen.found.keys()], places: new Set(window.seen.found.values()).size, most: window.seen.most, blank: window.seen.blank}));
@@ -116,29 +104,6 @@ const checks = {
     assert.equal(seen.places, symbols.length);
     assert.equal(seen.blank, 0);
     assert.ok(seen.most < 450, `${seen.most} cells at once`);
-    assert.ok(most <= 50, `${Math.round(most)} ms of work for one step`);
-  },
-
-  /* The first picture on a slow line: 1.6 Mbit/s, 150 ms, nothing cached. */
-  async firstPicture(browser) {
-    const page = await open(browser, '/404.html', {ready: false});
-    const line = await page.context().newCDPSession(page);
-    await line.send('Network.emulateNetworkConditions', {offline: false, latency: 150, downloadThroughput: 2e5, uploadThroughput: 1e5});
-    await line.send('Network.setCacheDisabled', {cacheDisabled: true});
-    /* The time of the symbols themselves: the frame after the one in which they stand. */
-    await page.addInitScript(() => {
-      const look = () => {
-        const there = [...document.querySelectorAll('#grid .cell svg')].filter(c => c.childElementCount && c.getBoundingClientRect().top < innerHeight && c.checkVisibility()).length;
-        requestAnimationFrame(there > 50 ? now => { window.symbolsAt = now; } : look);
-      };
-      requestAnimationFrame(look);
-    });
-    await page.goto(site.address + '/', {waitUntil: 'commit'});
-    await page.waitForFunction(() => window.symbolsAt);
-    const [paint, cells] = await page.evaluate(() => [window.symbolsAt, [...document.querySelectorAll('#grid .cell svg')].filter(c => c.getBoundingClientRect().top < innerHeight && c.childElementCount).length]);
-    assert.ok(cells > 50, `${cells} symbols in the first picture`);
-    assert.ok(paint < 1000, `${Math.round(paint)} ms`);
-    await page.waitForSelector('[data-ready]', {state: 'attached'});
   },
 
   async search(browser) {
@@ -153,28 +118,6 @@ const checks = {
     for (const s of symbols.filter(s => /^(My|Add|Go|Back|In|On)[A-Z]|(To|In|On|Of|The)([A-Z]|$)/.test(s.name))) {
       await page.fill('#q', s.name);
       assert.equal((await names(page))[0], s.name);
-    }
-  },
-
-  /* From the key to the grid that answers it: five times each, each counts, and nothing is taken off.
-     On a computer busy with other things it can fail; the wait for the processor in its words tells. */
-  async answersQuickly(browser) {
-    const page = await open(browser), work = await worker(page), say = all => all.map(Math.round);
-    await page.evaluate(() => {
-      let from;
-      addEventListener('keydown', e => { from = e.timeStamp; window.took = null; }, true);
-      new MutationObserver(() => { if (from) { const start = from; from = 0; requestAnimationFrame(() => { window.took = performance.now() - start; }); } })
-        .observe(document.querySelector('#count'), {childList: true, characterData: true, subtree: true});
-    });
-    for (const [text] of searches) {
-      const times = [], waits = [];
-      for (let n = 0; n < 5; n++) {
-        await page.fill('#q', text.slice(0, -1)); await settled(page); await page.locator('#q').press('End');
-        await work(async () => { await page.keyboard.type(text.at(-1)); await page.waitForFunction(() => window.took); });
-        times.push(await page.evaluate(() => window.took)); waits.push(work.waited);
-      }
-      if (process.env.CHECK_TIMES) console.log(text, say(times), say(waits));
-      assert.ok(times.every(t => t <= 50), `${text}: ${say(times)} ms, of which it waited ${say(waits)} for the processor`);
     }
   },
 
@@ -912,7 +855,6 @@ for (const colorScheme of ['light', 'dark']) for (const view of [DESKTOP, PHONE]
 /* The long list takes axe the longest, so it has checks of its own. */
 for (const colorScheme of ['light', 'dark']) for (const view of [DESKTOP, PHONE]) checks[`axe list ${colorScheme} ${view.width}`] = async browser =>
   assert.deepEqual(await faults(await open(browser, '/icons/', {view, colorScheme, ready: false})), []);
-checks.firstPicture.alone = checks.answersQuickly.alone = true;  /* it measures time as it passes */
 for (const name of ['search', 'pixels', 'filters', 'colours', 'direction', 'keys', 'touch', 'history', 'theme', 'layouts', 'chosenInSight', 'settingsInLine', 'overtaken', 'halfTheDrawings', 'oneStop', 'flippedAlone', 'everyAddress', 'copyAndSave', 'choosing']) checks[name].every = true;
 
 const file = (s, style, size) => {
@@ -934,10 +876,9 @@ async function one([n, name, check]) {
   catch (error) { failed++; console.log(`FAILED ${n} ${name}\n${String(error.stack).slice(0, 1500)}`); }
   await Promise.all(made.map(c => c.close().catch(() => 0)));
 }
-const together = work.filter(w => !w[2].alone);
-/* Two at a time on a computer that others work on too. */
-await Promise.all(Array.from({length: process.env.CI ? 4 : 2}, async () => { while (together.length) await one(together.shift()); }));
-for (const w of work.filter(w => w[2].alone)) await one(w);
+const left = [...work];
+/* Two at a time: others work on this computer too. */
+await Promise.all(Array.from({length: process.env.CI ? 4 : 2}, async () => { while (left.length) await one(left.shift()); }));
 await Promise.all(Object.values(launched).map(b => b.close()));
 site.close();
 console.log(failed ? `${failed} failed` : `all ${work.length} passed`);

@@ -1,0 +1,22 @@
+[
+ {"name": "first symbols", "limit": 1000, "unit": "ms", "why": "The site stands for speed: symbols before anybody wonders, on a line of 1.6 Mbit/s with nothing cached. Never widened."},
+ {"name": "first symbols on a phone", "limit": 1200, "unit": "ms", "why": "The same line, a window of 390 by 844 and a processor four times slower: 590 ms on GitHub's machine on 2026-12-23, and twice that is what a person forgives on a phone."},
+ {"name": "a key", "limit": 50, "unit": "ms", "why": "From the key to the grid that answers it, below what a person feels as waiting. Never widened."},
+ {"name": "a key on a phone", "limit": 100, "unit": "ms", "why": "The same with a processor four times slower: 26 ms on GitHub's machine on 2026-12-23. From 100 ms on an answer no longer seems to come at once."},
+ {"name": "a step of scrolling", "limit": 50, "unit": "ms", "why": "Work of the page for one step down the grid: more is a jump one sees. Never widened."},
+ {"name": "bytes to the first symbols", "limit": 40, "unit": "KB", "why": "29 KB on 2026-12-23, and a quarter more. The first page holds the same 160 symbols however many there are."},
+ {"name": "requests to the first symbols", "limit": 5, "unit": "requests", "why": "Four on 2026-12-23: the page, its style, its code and a font. Each more costs 150 ms on a slow line."},
+ {"name": "bytes of the browser", "limit": 550, "unit": "KB", "why": "275 KB on 2026-12-23 with 2,549 symbols, so twice that for 5,000."},
+ {"name": "requests of the browser", "limit": 14, "unit": "requests", "why": "11 on 2026-12-23, and a quarter more. It does not grow with the symbols."},
+ {"name": "bytes of a symbol's page", "limit": 130, "unit": "KB", "why": "105 KB on 2026-12-23, and a quarter more. Most of it are the two fonts of the text."},
+ {"name": "requests of a symbol's page", "limit": 10, "unit": "requests", "why": "Eight on 2026-12-23, and a quarter more."},
+ {"name": "memory kept by 1,000 searches", "limit": 5, "unit": "MB", "why": "0.1 MB on 2026-12-23: nothing is kept. 5 MB is what the browser's own bookkeeping may differ by."},
+ {"name": "memory kept by 200 opened symbols", "limit": 5, "unit": "MB", "why": "Nothing is kept on 2026-12-23. The same allowance as for the searches."},
+ {"name": "memory kept by 100 exports", "limit": 5, "unit": "MB", "why": "0.1 MB on 2026-12-23. The same allowance as for the searches."},
+ {"name": "a ZIP of all symbols", "limit": 3000, "unit": "ms", "why": "0.2 seconds on GitHub's machine and 1.4 on a busy computer here on 2026-12-23, so twice the longer one for 5,000 symbols."},
+ {"name": "most memory for a ZIP of all symbols", "limit": 450, "unit": "MB", "why": "216 MB of the page's whole process on 2026-12-23, so twice that for 5,000 symbols."},
+ {"name": "a build", "limit": 60000, "unit": "ms", "why": "10 seconds on 2026-12-23 here. GitHub's machines differ, so this finds only a build that has become another kind of slow."},
+ {"name": "most memory of a build", "limit": 270, "unit": "MB", "why": "132 MB on 2026-12-23, so twice that for 5,000 symbols."},
+ {"name": "size of the website", "limit": 150, "unit": "MB", "why": "74 MB on 2026-12-23, so twice that for 5,000 symbols. GitHub Pages ends at 1 GB."},
+ {"name": "files of the website", "limit": 28000, "unit": "files", "why": "13,843 on 2026-12-23, so twice that for 5,000 symbols. Each is read back after a publication, at 40 a second."}
+]
