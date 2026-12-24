@@ -34,6 +34,7 @@ class Family:
         return "in step", ""
 '''
 LIVE = ROWS[-1]
+A_DAY = "2099-12-24"        # of the made-up clock: a real day comes, and then nothing changes that should. It came on 2026-12-24.
 
 
 class Asked(unittest.TestCase):
@@ -312,7 +313,7 @@ class Compared(Whole):
         self.assertNotIn("<!-- page:", (self.home / "CONTRIBUTING.md").read_text())
 
     def test_a_second_reading_on_one_day_changes_the_line_and_one_cut_off_is_seen(self):
-        clock = mock.patch.object(drift.time, "strftime", lambda *_: "2026-12-24")
+        clock = mock.patch.object(drift.time, "strftime", lambda *_: A_DAY)
         clock.start()
         self.addCleanup(clock.stop)
         guide = self.home / "docs/use.md"
@@ -333,25 +334,25 @@ class Compared(Whole):
         self.assertFalse([f for f in drift.guides(self.at) if f.what.startswith("docs/use.md")])
         first, second = (t.split("\n", 1) for t in (before, guide.read_text()))
         self.assertNotEqual(first[0], second[0])
-        self.assertTrue("reviewed=2026-12-24 " in first[0] and "reviewed=2026-12-24 " in second[0])
+        self.assertTrue(f"reviewed={A_DAY} " in first[0] and f"reviewed={A_DAY} " in second[0])
         self.assertEqual(first[1], second[1])
 
     def test_the_sdk_takes_the_second_reading_of_a_day_for_the_newest(self):
         """changed_since in tools/site/pages.py of Impossible SDK, 8a4589b7, asks git these two questions."""
         source, days = "site/export.js", iter(range(8, 20))
-        clock = mock.patch.object(drift.time, "strftime", lambda *_: "2026-12-24")
+        clock = mock.patch.object(drift.time, "strftime", lambda *_: A_DAY)
         clock.start()
         self.addCleanup(clock.stop)
         ask = lambda *words: git(self.home, *words).strip()
 
         def commit():
-            when = f"2026-12-24T{next(days):02}:00:00Z"
+            when = f"{A_DAY}T{next(days):02}:00:00Z"
             with mock.patch.dict(os.environ, {"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}):
                 git(self.home, "add", "-A")
                 git(self.home, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "x")
 
         def changed():
-            read = [ask("log", "-1", "--format=%H", *how, "--", "docs/use.md") for how in (["--pickaxe-regex", "-S", 'reviewed="?2026-12-24'], ["--before=2026-12-24T23:59:59"])]
+            read = [ask("log", "-1", "--format=%H", *how, "--", "docs/use.md") for how in (["--pickaxe-regex", "-S", f'reviewed="?{A_DAY}'], [f"--before={A_DAY}T23:59:59"])]
             return ask("diff", "--name-only", ask("log", "-1", "--topo-order", "--format=%H", *filter(None, read), "--", "docs/use.md"), "--", source)
         if not (self.home / ".git").exists():
             git(self.home, "init", "-q", "-b", "main")

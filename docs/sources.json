@@ -8,11 +8,11 @@
   "site/export.js": "41d9dfc8e4f2cde119b996bc9f52924ce4c11e5b36f9fb1dae2d415a7cc79c79"
  },
  "README.md#Which styles are there?": {
-  "design/SPEC.md": "98e3434d6fa426fc1ed5d3fa827e7b89d266ab56fa2af7ff5bed06a465627709"
+  "design/SPEC.md": "8255d97c6ec5053dad746838d56e61ca3185788025cc0ce796ce1bcc64fa3005"
  },
  "README.md#What makes them different?": {},
  "README.md#Where does each part come from?": {
-  "family.json": "335b6d7fe572df7acdd925fbb3abb5416e15fbefe9a79328f966dc5e68a5db47"
+  "family.json": "18006291676ff8d3c1c7ceb695a4efac3b99630f7e78cde841b6f577b5facbb9"
  },
  "README.md#Licence": {
   "LICENSE": "ed99af0449b8eb6a50c9990879188a1abf6010437c1ad907691e4ecf7a0169d6"
@@ -29,7 +29,7 @@
  "design/SPEC.md": {
   "site/browser.html": "cf768a2a2d610102625880e782ab6e7cdb5098f0bbbc4443b8bdc0e2ed938c53",
   "site/page.html": "44830e1fd5e9a90f4062805031b7f1385f00ce7b10f7ded2d452b8fb906c2e3f",
-  "site/style.css": "3d32f427616820a844372f50088c82168055680f0d4cc19476186cd0cba7afb3",
+  "site/style.css": "b3780fdf0fe80965b6f1f727e00660111e5bb0d3a2f0ae91ed5810d3a46d8314",
   "site/export.js": "41d9dfc8e4f2cde119b996bc9f52924ce4c11e5b36f9fb1dae2d415a7cc79c79"
  },
  "identity/README.md": {

@@ -148,7 +148,7 @@ class Slower(unittest.TestCase):
         place = Path(tempfile.mkdtemp(prefix="iodine-"))
         self.addCleanup(shutil.rmtree, place, True)
         files = website.Site(ROOT, FONTS, MADE_OF).build()
-        files["large.bin"] = os.urandom(300000)
+        files["large.bin"] = os.urandom(1 << 20)
         website.write(files, place / "site")
         batch = json.loads(files["data/symbols.json"])["batch"]
 
@@ -186,8 +186,11 @@ class Slower(unittest.TestCase):
                     (place / "limits.json").write_text(json.dumps([{**row, "limit": plain[kind][0] - less if row["name"] == kind else 10 ** 12} for row in LIMITS]))
                     code, said = measure(place / "site", place / "report.json", "weight", place / "limits.json")
                     self.assertEqual((end, named), (code, set(re.findall(r"^OVER (.+?):", said, re.M))), said[-3000:])
-        told = weigh(ask(1, "/large.bin"))          # 1.5 seconds on this line, so the first symbols are there long before
-        self.assertAlmostEqual(300000 / 1024, told["bytes to the first symbols"][0] - plain["bytes to the first symbols"][0], delta=2)
+        told = weigh(ask(1, "/large.bin"))          # 5 seconds on this line, so the first symbols are there long before
+        # What the page asks for right after its first symbols is counted or not, as busy as the machine is. The file is far larger than all of that.
+        later = plain["bytes of the browser"][0] - plain["bytes to the first symbols"][0]
+        self.assertLess(later, 256)
+        self.assertAlmostEqual(1024, told["bytes to the first symbols"][0] - plain["bytes to the first symbols"][0], delta=later + 2)
         told = weigh("<style>#grid{opacity:0}</style><script>setTimeout(() => document.head.append(Object.assign(document.createElement('style'), {textContent: '#grid{opacity:1!important}'})), 3000)</script>")
         self.assertGreater(min(told["first symbols"][0], told["first symbols on a phone"][0]), 2500)
         for hide in ("transform:scale(0)", "filter:blur(3px)"):       # nobody listed these: what is painted decides

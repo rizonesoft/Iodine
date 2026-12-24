@@ -24,7 +24,7 @@ Type: Plus Jakarta Sans 700 for the name of a symbol and page headings, Inter fo
 
 ## Header
 
-That of impossibleos.co and the SDK, so that nothing moves between the sites: 69 high, the icon of Iodine (Brand's drawing for small sizes) 36 square, 24 in and 16 down, "Impossible Iodine", then OS, SDK, Brand, Fonts, GitHub, and the light and dark switch.
+That of impossibleos.co and the SDK, so that nothing moves between the sites: 69 high, the icon of Iodine (Brand's drawing for small sizes) 36 square, 24 in and 16 down, "Impossible Iodine", then the short names of the family in the order of `family.json`, GitHub, and the light and dark switch. Below 1100 wide the links stand 18 apart, from 800 to 939 they stand 8 apart without letter spacing, so that all of them fit on one line.
 
 ## The browser, `/`
 
