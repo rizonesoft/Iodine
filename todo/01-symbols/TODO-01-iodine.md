@@ -453,7 +453,7 @@ What is true on 2026-12-23: the list has 18 rows for Iodine (nine of symbols, ei
 - **The live list is compared as a whole** with that of a build of the same commit: names and digests. An answer that is not 200, is cut off or is no JSON is no proof.
 - **A row is asked for with a message**, not a pull request, so the words of the issue in `WHOSE` of `tools/drift.py` change.
 
-**State 2026-12-23, 21:45 UTC:** built, reviewed in one round and live from 314c2877; what is left waits for Impossible SDK, so the Need `third-party` is back. The row was asked for (Heliograph 1798061572343806-593577). When it stands in the list of the SDK's main and its page is published: run `python3 tools/family.py`, read `family-status.json`, tick the two open items, then the completion review and the stamp. `tools/family.py` with the row said 15 in step, 4 behind and the website "not looked at": the four wait for a batch whose Build at the SDK still runs, and the hourly sync takes it.
+**State 2026-12-24, 02:15 UTC:** the row stands in the list of the SDK's main as it was asked for (4fb440c4, Heliograph 1798062213821612-e491bd), and `tools/family.py` reads 20 rows with nothing against the website. Two proofs still wait, both for a green run at Impossible SDK, whose Build 51453425838 and Site 51476159514 are red on a test of its own plan: `family-status.json` is older than the row, and four rows of the symbols are "behind" until the hourly sync may take the next batch. So the Need `third-party` stays. Asked for in Heliograph 1798077986879739-69be24. When its Site has published: read `family-status.json`, run `python3 tools/family.py`, tick the two open items, take the Need away, then the completion review and the stamp.
 
 **Build order:**
 
