@@ -463,6 +463,31 @@ const checks = {
     assert.ok(await page.isVisible('#panel') && await page.isDisabled('#back') && await page.isDisabled('#next'));
   },
 
+  /* A browser that takes no more addresses, as after a key that was held down: Safari throws, Chrome says nothing. */
+  async addressesRefused(browser) {
+    for (const how of ['throws', 'ignores']) {
+      const page = await open(browser, '/', {before: p => p.addInitScript(how => {
+        for (const name of ['pushState', 'replaceState']) {
+          const real = history[name].bind(history);
+          history[name] = (...all) => { if (!window.refuse) return real(...all); if (how === 'throws') throw new DOMException('too many', 'SecurityError'); };
+        }
+      }, how)});
+      await page.evaluate(() => { window.refuse = true; });
+      await page.fill('#q', 'calendar'); await settled(page);
+      assert.equal((await names(page))[0], 'Calendar', how);
+      assert.equal(query(page).get('q'), null);
+      await page.evaluate(() => { window.refuse = false; });
+      await page.waitForFunction(() => location.search === '?q=calendar');
+      await page.evaluate(() => { window.refuse = true; });
+      await page.click('#grid .cell[aria-label=Calendar]'); await chosen(page, 'Calendar');
+      await page.evaluate(() => { window.refuse = false; });
+      await page.waitForFunction(() => location.search.includes('symbol=Calendar'));
+      await page.goBack(); await page.waitForFunction(() => document.querySelector('#panel').hidden);
+      assert.equal(await page.inputValue('#q'), 'calendar');
+      await page.context().close();
+    }
+  },
+
   async theme(browser) {
     const page = await open(browser, '/?symbol=Save', {colorScheme: 'dark'}), ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const dark = await ground();
@@ -858,7 +883,7 @@ for (const colorScheme of ['light', 'dark']) for (const view of [DESKTOP, PHONE]
 /* The long list takes axe the longest, so it has checks of its own. */
 for (const colorScheme of ['light', 'dark']) for (const view of [DESKTOP, PHONE]) checks[`axe list ${colorScheme} ${view.width}`] = async browser =>
   assert.deepEqual(await faults(await open(browser, '/icons/', {view, colorScheme, ready: false})), []);
-for (const name of ['search', 'pixels', 'filters', 'colours', 'direction', 'keys', 'touch', 'history', 'theme', 'layouts', 'chosenInSight', 'settingsInLine', 'overtaken', 'halfTheDrawings', 'oneStop', 'flippedAlone', 'everyAddress', 'copyAndSave', 'choosing']) checks[name].every = true;
+for (const name of ['search', 'pixels', 'filters', 'colours', 'direction', 'keys', 'touch', 'history', 'addressesRefused', 'theme', 'layouts', 'chosenInSight', 'settingsInLine', 'overtaken', 'halfTheDrawings', 'oneStop', 'flippedAlone', 'everyAddress', 'copyAndSave', 'choosing']) checks[name].every = true;
 
 const file = (s, style, size) => {
   const own = `${style}/${s.name}${size === 20 ? '.20' : ''}.svg`;

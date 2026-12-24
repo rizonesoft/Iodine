@@ -325,9 +325,18 @@ function browse() {
   let entered = false, newest = 0, painted = null, opened = {symbol: '', style: ''}, asked;
   const tint = () => [state.colour, state.accent, state.size, state.dir, getComputedStyle(root).getPropertyValue('--ink')].join();
   let tinted = '';
+  /* A browser takes some hundred addresses in a few seconds; then Safari throws and Chrome says nothing. The page goes on, and the address follows. */
+  let late = 0, owed = false;
+  function written(step = false) {
+    const behind = () => address() !== location.pathname + location.search;
+    clearTimeout(late);
+    owed ||= step;
+    if (behind()) try { history[owed ? 'pushState' : 'replaceState'](null, '', address()); } catch { /* below */ }
+    if (behind()) late = setTimeout(written, 1000); else owed = false;
+  }
   async function set(change, step = false) {
     state = {...state, ...change};
-    if (address() !== location.pathname + location.search) history[step ? 'pushState' : 'replaceState'](null, '', address());
+    written(step);
     await show();
   }
   /* What the grid and the panel show is compared with the state, so a change that overtakes another loses nothing. */
@@ -478,7 +487,7 @@ function browse() {
       else if (picking) { e.preventDefault(); choosing(false); }
     }
   });
-  addEventListener('popstate', () => { state = fromAddress(); show(); });
+  addEventListener('popstate', () => { clearTimeout(late); owed = false; state = fromAddress(); show(); });
 
   async function begin() {
     try {
