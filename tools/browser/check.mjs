@@ -476,14 +476,11 @@ const checks = {
       await page.fill('#q', 'calendar'); await settled(page);
       assert.equal((await names(page))[0], 'Calendar', how);
       assert.equal(query(page).get('q'), null);
-      await page.evaluate(() => { window.refuse = false; });
-      await page.waitForFunction(() => location.search === '?q=calendar');
-      await page.evaluate(() => { window.refuse = true; });
       await page.click('#grid .cell[aria-label=Calendar]'); await chosen(page, 'Calendar');
       await page.evaluate(() => { window.refuse = false; });
       await page.waitForFunction(() => location.search.includes('symbol=Calendar'));
       await page.goBack(); await page.waitForFunction(() => document.querySelector('#panel').hidden);
-      assert.equal(await page.inputValue('#q'), 'calendar');
+      assert.deepEqual([await page.inputValue('#q'), (await names(page))[0]], ['calendar', 'Calendar'], how);      /* the search is a step of its own */
       await page.context().close();
     }
   },

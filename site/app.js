@@ -325,14 +325,21 @@ function browse() {
   let entered = false, newest = 0, painted = null, opened = {symbol: '', style: ''}, asked;
   const tint = () => [state.colour, state.accent, state.size, state.dir, getComputedStyle(root).getPropertyValue('--ink')].join();
   let tinted = '';
-  /* A browser takes some hundred addresses in a few seconds; then Safari throws and Chrome says nothing. The page goes on, and the address follows. */
-  let late = 0, owed = false;
-  function written(step = false) {
-    const behind = () => address() !== location.pathname + location.search;
+  /* A browser takes some hundred addresses in a few seconds; then Safari throws and Chrome says nothing. The page goes on, and the addresses follow in their order. */
+  let late = 0, owed = [];
+  const here = () => location.pathname + location.search;
+  function written(step) {
+    const to = address(), last = owed.at(-1);
+    if (to !== (last?.to ?? here())) step || !last ? owed.push({to, step}) : last.to = to;
+    follow();
+  }
+  function follow() {
     clearTimeout(late);
-    owed ||= step;
-    if (behind()) try { history[owed ? 'pushState' : 'replaceState'](null, '', address()); } catch { /* below */ }
-    if (behind()) late = setTimeout(written, 1000); else owed = false;
+    for (; owed.length; owed.shift()) {
+      const {to, step} = owed[0];
+      if (to !== here()) try { history[step ? 'pushState' : 'replaceState'](null, '', to); } catch { /* below */ }
+      if (to !== here()) { late = setTimeout(follow, 1000); return; }
+    }
   }
   async function set(change, step = false) {
     state = {...state, ...change};
@@ -487,7 +494,7 @@ function browse() {
       else if (picking) { e.preventDefault(); choosing(false); }
     }
   });
-  addEventListener('popstate', () => { clearTimeout(late); owed = false; state = fromAddress(); show(); });
+  addEventListener('popstate', () => { clearTimeout(late); owed = []; state = fromAddress(); show(); });
 
   async function begin() {
     try {
