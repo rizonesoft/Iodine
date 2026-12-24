@@ -370,7 +370,7 @@
     },
     "docs/unattended-prompt.md": {
       "kit": "unattended",
-      "sha256": "c26bba11e2b5e3acfb79ce36cd2ac93d3801fdcf1b4a0afe5062b53968fc32f1"
+      "sha256": "a52b522db6516e449dbfaf6c6ebdab2741140674e4615c86086f10e82d3fb316"
     },
     "docs/unattended-run.md": {
       "kit": "unattended",
@@ -498,7 +498,7 @@
     },
     "scripts/tests/test_run.py": {
       "kit": "unattended",
-      "sha256": "24a15ecfc6cd6a81d412ef0fccfa22b709256411d9071c0f18fd6bfcb2c5dcdf"
+      "sha256": "e44c87f74966d28f219851c37e190b6bf5c81d98acdccef372e39601662547aa"
     },
     "scripts/tests/test_shortcut.py": {
       "kit": "unattended",
@@ -609,7 +609,7 @@
         "codex"
       ],
       "host": null,
-      "sdk_commit": "374f472fec858d969263417e40561cec6bf8f53d"
+      "sdk_commit": "05b6b80d2a0c8d58e3a6811853d05b60e9ca4830"
     }
   },
   "schema_version": 1
