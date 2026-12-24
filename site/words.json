@@ -1,5 +1,5 @@
 {
- "throw away": ["delete"], "get rid of": ["delete"], "look for something": ["search"], "take a photo": ["camera"], "who am i": ["contact"],
+ "throw away": ["delete"], "get rid of": ["delete"], "look for something": ["search"], "magnifying glass": ["search"], "take a photo": ["camera"], "who am i": ["contact"],
  "turn up the sound": ["volume"], "turn down the sound": ["volume"], "no wifi": ["wifi error"],
  "bell": ["notification", "alert", "ringer"], "trash": ["delete"], "bin": ["delete", "recycle"], "rubbish": ["delete"], "remove": ["delete"], "erase": ["delete", "eraser"],
  "gear": ["settings"], "cog": ["settings"], "preferences": ["settings"], "options": ["settings"], "configure": ["settings"],
