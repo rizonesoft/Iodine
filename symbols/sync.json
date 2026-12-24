@@ -1,5 +1,5 @@
 {
- "commit": "95e62107f8317865a474899a15fd1809a93f0d3b",
+ "commit": "682d3a63c5f8fc28cfa4da04e3ac9ca7083826e8",
  "files": {
   "accent/ActionCenter.20.svg": "521aba5e7e35df62d3f4a565815793f847ef02a7412f5e358f6849f8e28afe74",
   "accent/ActionCenter.svg": "cb251a06f1efd1c921456683a73c278b1cd5faacd2d65e700e0c7225eb6e5726",
@@ -3033,7 +3033,7 @@
   "filled/ZoomIn.svg": "a03e0fa46552af6ea33219bdfa57c25e6c430602eccb5a77208cb77ab398bf9f",
   "filled/ZoomOut.20.svg": "31bcee988148fa1e452f9b4269b434410423267583274d5992169a911768bef4",
   "filled/ZoomOut.svg": "be1373bf607643728cbf57301bce7a56a5a6eec2e60a427983d2b98200057d39",
-  "index.json": "fbb148a7e70e5e4c90a2f5501c93dfcb692e958a00dc88c843b079112a5a086d",
+  "index.json": "3ad41bde9c66eaad92031979dc418ad915d513543b021349c81cc40933e0b9fb",
   "legacy-aliases.json": "e7fb0b3aad798ab8c73ddd5863961f2632e93c3a32935134920ab4103477816a",
   "manifest.json": "e65c0bace3c64c00a32c35822faa85fadce17c79262a6f3c8e77c5157f30167c",
   "more/accent/AccessibilityCheckmark.20.svg": "864db50d44df1b256fc2a2b9789446deb3b5a3258133fe9b30149efa45df4938",
@@ -17692,6 +17692,6 @@
   "regular/eSIMNoProfile.20.svg": "29e2064f5ec38bc7baaa10862b3ddebfdafd45c2a24faa27b96ecff6403756b6",
   "regular/eSIMNoProfile.svg": "fcfd121985590234a1097dd31d13b4e46ba8643b261937b06386eb8c7a1e03b8"
  },
- "seal": "f2d7f50c7b1b6630f027eb9bcceca35de9c5853da8b16e297c6142b4fc5dfd22",
+ "seal": "71f39bff0312a05eb03684f2a9d1a28e9724a231d4813d29117fda24cc4b52f4",
  "source": "https://github.com/rizonesoft/ImpossibleSDK"
 }
