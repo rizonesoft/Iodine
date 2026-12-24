@@ -2,7 +2,7 @@
 schema_version: 1
 id: iodine
 domain: 01-symbols
-status: active
+status: done
 title: "TODO-01 -- Iodine"
 ---
 
@@ -38,7 +38,7 @@ title: "TODO-01 -- Iodine"
 | 5 | §5 | Drift detection and repair of everything published | §3, §4 | [x] |
 | 6 | §6 | Speed and resource limits | §3 | [x] |
 | 7 | §7 | Rows of the family list, read and answered here | §5 | [x] |
-| 8 | §8 | The row of the website in the family list | §7 | [ ] |
+| 8 | §8 | The row of the website in the family list | §7 | [x] |
 
 ## 1. Copy of the symbols that repairs itself
 
@@ -421,7 +421,7 @@ What is true on 2026-12-23: the list has 18 rows for Iodine (nine of symbols, ei
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0 on GitHub, each planted fault above fails its check by name, and `python3 tools/family.py <list>` names 19 rows, all in step, `docs/use.md` among them.
 
-> **Deferred:** the row of the website -> XREF: D01 T01 §8
+> **Resolved:** the row of the website -> XREF: D01 T01 §8
 
 > **Verified:** 2026-12-23 | §7 | 6bc80a80fa59562fa604b0b6cee046ca635e40ea
 > **Review:** `docs/reviews/d01-t01-s7.json`
@@ -470,9 +470,12 @@ What is true on 2026-12-23: the list has 18 rows for Iodine (nine of symbols, ei
 - [x] Publish and compare the live `site.json` with that of a build of the pushed commit. Done when: commit, names and digests are equal as a whole. Cheaper substitute: the number of files and one digest.
 - [x] Run `live` of `tools/family_sync.py` of the SDK once with the row. Done when: it says "in part" and names no file and no link. Cheaper substitute: reading its code.
 - [x] Ask Impossible SDK for the row with `helio ask impossible/apps`, naming the commit, and finish its request. Done when: the list of its main has the row with all six fields, `of_family` of `tools/drift.py` finds nothing about the website there, and `family-status.json` of the SDK says "in part" for it. Cheaper substitute: an answer without the exact row.
-- [ ] Commit: `family: site.json names every file, and the website has its row in the SDK's list`
+- [x] Commit: `family: site.json names every file, and the website has its row in the SDK's list`
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0 on GitHub; `python3 tools/family.py` names 20 rows of the SDK's main, 19 in step; and <https://sdk.impossibleos.co/family-status.json> says "in part" for <https://iodine.impossibleos.co/>.
+
+> **Verified:** 2026-12-24 | §8 | 5ee56b98d3c2f89fa7884e9c0a0010c1b191b5e7
+> **Review:** `docs/reviews/d01-t01-s8.json`
 
 ## Verification
 
