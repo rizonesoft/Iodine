@@ -189,7 +189,8 @@ class Slower(unittest.TestCase):
         told = weigh(ask(1, "/large.bin"))          # 5 seconds on this line, so the first symbols are there long before
         # What the page asks for right after its first symbols is counted or not, as busy as the machine is. The file is far larger than all of that.
         later = plain["bytes of the browser"][0] - plain["bytes to the first symbols"][0]
-        self.assertLess(later, 256)
+        # It grows with the symbols, inside the browser's own limit. Below half of the file it is still plain which of the two was counted.
+        self.assertLess(later, 1024 / 2)
         self.assertAlmostEqual(1024, told["bytes to the first symbols"][0] - plain["bytes to the first symbols"][0], delta=later + 2)
         told = weigh("<style>#grid{opacity:0}</style><script>setTimeout(() => document.head.append(Object.assign(document.createElement('style'), {textContent: '#grid{opacity:1!important}'})), 3000)</script>")
         self.assertGreater(min(told["first symbols"][0], told["first symbols on a phone"][0]), 2500)

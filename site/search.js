@@ -102,6 +102,9 @@ export function find(index, question) {
   let tokens = split(text);
   for (const [way, words] of index.several)
     for (let i = 0; i <= tokens.length - way.length; i++) if (way.every((w, k) => tokens[i + k] === w)) tokens.splice(i, way.length, ...words);
+  /* "look for the settings": what is looked for counts, the looking does not. */
+  for (let i = tokens.length - 2; i >= 0; i--)
+    if (/^look(ing)?$/.test(tokens[i]) && tokens[i + 1] === 'for' && tokens.slice(i + 2).some(t => !EMPTY.has(t))) tokens.splice(i, 2);
   if (tokens.some(t => !EMPTY.has(t))) tokens = tokens.filter(t => !EMPTY.has(t));
   const whole = tokens.join(''), said = split(text).join('');   /* "AddTo" is a name, though "to" says nothing */
   const hits = new Map();

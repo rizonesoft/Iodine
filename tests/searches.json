@@ -5,5 +5,5 @@
  ["the one for saving", "Save"], ["a bell that is off", "RingerSilent"], ["throw away", "Delete"], ["Look for something", "Search"], ["go back", "Back"], ["turn up the sound", "Volume"],
  ["no wifi", "WifiError0"], ["a house", "Home"], ["who am I", "Contact"], ["take a photo", "Camera"],
  ["WifiVPN3", "WifiVPN3"], ["look for the settings icon", "Settings"], ["throw away, throw away", "Delete"], ["get rid of this", "Delete"], ["turn down the sound", "Volume"],
- ["GlobalNavigationButton", "GlobalNavButton"], ["a symbol to undo", "Undo"], ["calender", "Calendar"], ["microfone", "Microphone"]
+ ["GlobalNavigationButton", "GlobalNavButton"], ["a symbol to undo", "Undo"], ["calender", "Calendar"], ["microfone", "Microphone"], ["looking for the gear", "Settings"], ["search for a folder", "FolderSearch"], ["look for a printer", "Print"]
 ]
