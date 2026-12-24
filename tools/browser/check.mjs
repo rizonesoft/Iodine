@@ -811,8 +811,8 @@ const checks = {
     const CASES = {asIs: '', scrollBar: '.side{padding-right:37px}', twoLines: '.colours label{max-width:52px}',
       largeText: '.side{padding-right:37px}.side *{font-size:20px!important}', largerText: '.side{padding-right:37px}.side *{font-size:26px!important}'};
     for (const zoom of [1, 1.25, 1.5]) {
-      const page = await open(browser, '/', {view: {width: Math.round(1360 / zoom), height: Math.round(800 / zoom)}, deviceScaleFactor: zoom});
-      if (await page.isVisible('#open-look')) await page.click('#open-look');
+      const width = Math.round(1360 / zoom), page = await open(browser, '/', {view: {width, height: Math.round(800 / zoom)}, deviceScaleFactor: zoom});
+      if (width < 1100) await page.click('#open-look');          /* the width decides: a look at the button may come before a busy browser shows it */
       for (const [name, css] of Object.entries(CASES)) {
         await page.evaluate(text => { (document.querySelector('#trial') ?? document.head.appendChild(Object.assign(document.createElement('style'), {id: 'trial'}))).textContent = text; }, css);
         const at = await page.evaluate(() => {
@@ -876,7 +876,12 @@ async function one([n, name, check]) {
     await check(watched);
     assert.deepEqual(made.flatMap(c => c.pages()).flatMap(p => p.faults ?? []), [], 'errors in the page');
     console.log(`ok ${n} ${name} ${Date.now() - from} ms`); }
-  catch (error) { failed++; console.log(`FAILED ${n} ${name}\n${String(error.stack).slice(0, 1500)}`); }
+  catch (error) {
+    failed++; console.log(`FAILED ${n} ${name}\n${String(error.stack).slice(0, 1500)}`);
+    /* What its last page was then: a website that gave up and a machine that was too slow look the same from outside. */
+    const page = made.at(-1)?.pages().at(-1), state = page?.evaluate(() => [document.readyState, {...document.documentElement.dataset}, document.querySelector('#none')?.innerText ?? ''].map(v => JSON.stringify(v)).join(' '));
+    console.log(`its page: ${page?.url()} ${await Promise.race([state?.catch(e => e.message.slice(0, 200)), new Promise(done => setTimeout(done, 5000, 'does not answer'))])} ${JSON.stringify(page?.faults)}`);
+  }
   await Promise.all(made.map(c => c.close().catch(() => 0)));
 }
 const left = [...work];
