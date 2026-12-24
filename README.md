@@ -14,7 +14,7 @@
 [![Tests](https://github.com/rizonesoft/Iodine/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rizonesoft/Iodine/actions/workflows/tests.yml)
 [![Site](https://github.com/rizonesoft/Iodine/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/rizonesoft/Iodine/actions/workflows/pages.yml)
 [![Sync](https://github.com/rizonesoft/Iodine/actions/workflows/sync.yml/badge.svg?branch=main)](https://github.com/rizonesoft/Iodine/actions/workflows/sync.yml)
-[![Symbols: 3,378](https://img.shields.io/badge/Symbols-3%2C378-0078D4)](https://iodine.impossibleos.co/)
+[![Symbols: 3,497](https://img.shields.io/badge/Symbols-3%2C497-0078D4)](https://iodine.impossibleos.co/)
 [![Sizes: 16 and 20 px](https://img.shields.io/badge/Sizes-16%20and%2020%20px-262D3A)](#what-makes-them-different)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 <!-- /made:badges -->
@@ -38,7 +38,7 @@
 <!-- /made:pictures -->
 
 <!-- made:counts -->
-**3,378 symbols, 15,358 drawings:** 3,378 in Regular, 1,866 in Filled, 2,435 in Accent, each drawn for 16 and 20 pixels.
+**3,497 symbols, 15,834 drawings:** 3,497 in Regular, 1,866 in Filled, 2,554 in Accent, each drawn for 16 and 20 pixels.
 <!-- /made:counts -->
 
 ## How do I use a symbol?
