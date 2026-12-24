@@ -165,6 +165,7 @@ class Compared(Whole):
             to = ROWS[at]["to"]
             (gone,) = self.look(lambda rows, _: rows.pop(at))
             self.assertIn(f"has no row for {to}", gone.what)
+            self.assertEqual(ROWS[at], json.loads(gone.what[gone.what.index("{"):]))
             other, missing = sorted(self.look(lambda rows, _: rows[at][0].update({"from": "elsewhere"})), key=lambda f: "no row" in f.what)
             self.assertIn("elsewhere", other.what)
             self.assertIn(f"has no row for {to}", missing.what)
@@ -189,8 +190,9 @@ class Compared(Whole):
         opened, run = self.runs()
         run(0, lost=LIVE["to"])
         self.assertEqual([f"Drift: family: {LIVE['to']}"], list(opened))
-        for words in ("record: true, turns: 500", "helio ask impossible/apps"):
-            self.assertIn(words, opened[f"Drift: family: {LIVE['to']}"])
+        said = opened[f"Drift: family: {LIVE['to']}"]
+        self.assertIn("helio ask impossible/apps", said)
+        self.assertEqual(LIVE, json.loads(said[said.index('{"'):said.index("}") + 1]))      # as it is asked for, every field
         run(6)
         self.assertEqual({}, opened)
 

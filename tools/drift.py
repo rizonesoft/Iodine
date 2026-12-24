@@ -199,22 +199,24 @@ def links(at):
 
 
 def relations():
-    """What the tools here take, make and publish, as rows of the SDK's list: (kind, owner, from, to, what else a row says).
+    """What the tools here take, make and publish, as rows of the SDK's list: (kind, owner, from, to, what else a row says, as JSON).
     `record`: the website is built again here and compared, by drift.yml. `turns`: how many of its files the SDK reads in one look."""
     sdk, brand, me = sync.SDK.split("/")[1], identity.BRAND.split("/")[1], family.ME
     copies = [(sdk, f"icons/{p}", f"symbols/{p}") for p in (*sync.STYLES, *(f"more/{s}" for s in sync.STYLES), *sync.DATA)]
     copies += [(brand, f"{identity.PLACE}/{there}", f"identity/{name}") for name, there in identity.FILES.items()]
-    return {("copy", *c, "") for c in copies} | {("made", me, "tools/readme.py", "README.md", ""), ("live", me, None, HOME, "record: true, turns: 500")} | {("docs", me, None, guide, "") for guide in LINED}
+    return {("copy", *c, "{}") for c in copies} | {("made", me, "tools/readme.py", "README.md", "{}"), ("live", me, None, HOME, '{"record": true, "turns": 500}')} | {("docs", me, None, guide, "{}") for guide in LINED}
 
 
 def of_family(at):
     """The list Impossible SDK keeps of who takes what from whom: is it the same as what is done here, and how does it judge that?"""
     rows, members = at.kin()
     # What else a row may say changes what it asks for: "part" lets files be missing.
-    also = lambda row: ", ".join(f"{k}: {json.dumps(row[k])}" for k in sorted(set(row) - {"kind", "owner", "consumer", "from", "to"}))
+    also = lambda row: json.dumps({k: row[k] for k in sorted(set(row) - {"kind", "owner", "consumer", "from", "to"})})
     want, there = relations(), {(r["kind"], r["owner"], r.get("from"), r["to"], also(r)) for r, _, _ in rows}     # the SDK refuses a list with two rows for one place
-    line = lambda kind, owner, source, to, more: f"{to}, {kind} from {owner}{f' {source}' if source else ''}{f', {more}' if more else ''}"
-    found = [Found("changed", f"the list of Impossible SDK has no row for {line(*r)}", "person", r[3]) for r in sorted(want - there, key=str)]
+    line = lambda kind, owner, source, to, more: f"{to}, {kind} from {owner}{f' {source}' if source else ''}{''.join(f', {k}: {json.dumps(v)}' for k, v in json.loads(more).items())}"
+    # Ready to be sent: whoever asks for the row looks nothing up.
+    whole = lambda kind, owner, source, to, more: json.dumps({"kind": kind, "owner": owner, "consumer": family.ME, **({"from": source} if source else {}), "to": to, **json.loads(more)})
+    found = [Found("changed", f"the list of Impossible SDK has no row for {line(*r)}. The row in full: {whole(*r)}", "person", r[3]) for r in sorted(want - there, key=str)]
     found += [Found("changed", f"the list of Impossible SDK has a row that nothing here does: {line(*r)}", "person", r[3]) for r in sorted(there - want, key=str)]
     for row, word, more in rows:
         what = f"{row['to']} is {word}, says Impossible SDK{f' ({more})' if more else ''}"
