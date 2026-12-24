@@ -12,7 +12,6 @@ Exit code 0: symbols/ is right. 2: refused, with the reason, and nothing changed
 import argparse
 import contextlib
 import ctypes
-import fcntl
 import hashlib
 import json
 import os
@@ -429,6 +428,7 @@ def replace(root, files):
 
 @contextlib.contextmanager
 def locked(root, wait=1800):
+    import fcntl        # Windows has none, and tools/readme.py is run there by Impossible SDK
     (root / "build").mkdir(exist_ok=True)
     with open(root / "build/sync.lock", "a") as lock:
         until = time.monotonic() + wait

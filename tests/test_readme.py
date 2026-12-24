@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -34,6 +35,16 @@ class Readme(unittest.TestCase):
     def test_what_is_here_is_up_to_date(self):
         # The pictures are taken anew after a change of the website, not in the same moment.
         self.assertEqual([], [s for s in readme.stale(ROOT) if "older website" not in s])
+
+    def test_it_is_written_where_no_lock_of_unix_is(self):
+        """Impossible SDK makes the README again on Windows, which has no fcntl. Until 2026-12-24 it read "changed" there."""
+        good = self.file.read_bytes()
+        shutil.copytree(ROOT / "tools", self.root / "tools", ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
+        self.file.write_bytes(good.replace(b"symbols, ", b"things, ", 1))
+        done = subprocess.run([sys.executable, "-B", "-c", "import runpy, sys; sys.modules['fcntl'] = None; sys.path.insert(0, 'tools'); sys.argv = ['readme.py']; runpy.run_path('tools/readme.py', run_name='__main__')"],
+                              cwd=self.root, capture_output=True, text=True, timeout=60)
+        self.assertEqual((0, ""), (done.returncode, done.stderr))
+        self.assertEqual(good, self.file.read_bytes())
 
     def test_the_counts_are_those_of_the_files(self):
         files = [p for folder in ("symbols", "symbols/more") for style in ("regular", "filled", "accent") for p in (ROOT / folder / style).glob("*.svg")]
