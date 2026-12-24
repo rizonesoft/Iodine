@@ -441,7 +441,7 @@ What is true on 2026-12-23: the list has 18 rows for Iodine (nine of symbols, ei
 **The row:** `{"kind": "live", "owner": "Iodine", "consumer": "Iodine", "to": "https://iodine.impossibleos.co/", "record": true, "turns": 500}`. `record` says that the repository itself builds its site again and compares it, which `drift.yml` does with every file four times a day. The other form, `names`, needs a tool that names the files from a bare copy without git, and this build needs its commit and the font's release: it would say less for more code. Going back costs one word in the row and that tool.
 
 **Phase:** 1
-**Needs:** third-party
+**Needs:** none
 **Surface:** no
 **Threat model:** platforms: Python 3.13 on GitHub's Ubuntu and on WSL; the SDK's tool runs in its own checkout. Concurrent writers: none new, publications wait for each other in the group `pages`, and the drift run and the sync in the group `sync`. Hostile or special files: none new, the names in `site.json` are those of the build. Input: the answer of the SDK's tool is foreign and keeps the shape check of §7. The website is never read by the look at the family list from this computer.
 
@@ -453,7 +453,7 @@ What is true on 2026-12-23: the list has 18 rows for Iodine (nine of symbols, ei
 - **The live list is compared as a whole** with that of a build of the same commit: names and digests. An answer that is not 200, is cut off or is no JSON is no proof.
 - **A row is asked for with a message**, not a pull request, so the words of the issue in `WHOSE` of `tools/drift.py` change.
 
-**State 2026-12-24, 02:15 UTC:** the row stands in the list of the SDK's main as it was asked for (4fb440c4, Heliograph 1798062213821612-e491bd), and `tools/family.py` reads 20 rows with nothing against the website. Two proofs still wait, both for a green run at Impossible SDK, whose Build 51453425838 and Site 51476159514 are red on a test of its own plan: `family-status.json` is older than the row, and four rows of the symbols are "behind" until the hourly sync may take the next batch. So the Need `third-party` stays. Asked for in Heliograph 1798077986879739-69be24. When its Site has published: read `family-status.json`, run `python3 tools/family.py`, tick the two open items, take the Need away, then the completion review and the stamp.
+**Corrected 2026-12-24, 03:40 UTC:** the Need `third-party` is gone. The row stands in the list of the SDK's main as it was asked for (4fb440c4, Heliograph 1798062213821612-e491bd). `family-status.json` of 02:43 UTC says "in part" for the website. The sync took the next batch of symbols (dffc109), and `python3 tools/family.py` names 20 rows, 19 in step and the website "not looked at"; `of_family` finds nothing.
 
 **Build order:**
 
@@ -466,10 +466,10 @@ What is true on 2026-12-23: the list has 18 rows for Iodine (nine of symbols, ei
 - [x] Expect the row in `relations` of `tools/drift.py`. Done when: the row above, "not looked at", gives no finding, a list without it gives one, and one with other `turns` or with `names` for `record` gives two, all under the address of the website. Cheaper substitute: leaving the row out of the comparison.
 - [x] Bring the shared rows of `tests/test_drift.py` and `tests/test_family.py` to 20, with the website "not looked at". Done when: both files pass, and each case that has to fail still does. Cheaper substitute: a list of its own for the new test.
 - [x] Say in `WHOSE` of `tools/drift.py` that a row is asked for with `helio ask impossible/apps`. Done when: a test reads it in the issue of a website whose row is missing, beside the exact row. Cheaper substitute: none, it is one sentence.
-- [ ] Correct what `tools/family.py` says of the website: it is held on GitHub, by the SDK in turns and by `tools/live.py` whole. Done when: its first text no longer says that the SDK reads every file, and `python3 tools/family.py <list with the row>` names 20 rows, 19 "in step" and the website "not looked at". Cheaper substitute: none, it is one sentence.
+- [x] Correct what `tools/family.py` says of the website: it is held on GitHub, by the SDK in turns and by `tools/live.py` whole. Done when: its first text no longer says that the SDK reads every file, and `python3 tools/family.py <list with the row>` names 20 rows, 19 "in step" and the website "not looked at". Cheaper substitute: none, it is one sentence.
 - [x] Publish and compare the live `site.json` with that of a build of the pushed commit. Done when: commit, names and digests are equal as a whole. Cheaper substitute: the number of files and one digest.
 - [x] Run `live` of `tools/family_sync.py` of the SDK once with the row. Done when: it says "in part" and names no file and no link. Cheaper substitute: reading its code.
-- [ ] Ask Impossible SDK for the row with `helio ask impossible/apps`, naming the commit, and finish its request. Done when: the list of its main has the row with all six fields, `of_family` of `tools/drift.py` finds nothing about the website there, and `family-status.json` of the SDK says "in part" for it. Cheaper substitute: an answer without the exact row.
+- [x] Ask Impossible SDK for the row with `helio ask impossible/apps`, naming the commit, and finish its request. Done when: the list of its main has the row with all six fields, `of_family` of `tools/drift.py` finds nothing about the website there, and `family-status.json` of the SDK says "in part" for it. Cheaper substitute: an answer without the exact row.
 - [ ] Commit: `family: site.json names every file, and the website has its row in the SDK's list`
 
 **Test checkpoint:** `python3 -m unittest discover -s tests` exits 0 on GitHub; `python3 tools/family.py` names 20 rows of the SDK's main, 19 in step; and <https://sdk.impossibleos.co/family-status.json> says "in part" for <https://iodine.impossibleos.co/>.
