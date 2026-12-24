@@ -50,7 +50,7 @@
     },
     ".agents/skills/process-plan/SKILL.md": {
       "kit": "todo",
-      "sha256": "0bf48ad6cf820b819efa088d6e8d80331f34bfe22f94f29b216a82d65ddabc09"
+      "sha256": "1bdbac21c8f2c4981daae658e3526e63457d2fdad14b26a41523aa2c19d76132"
     },
     ".agents/skills/process-todo-file/SKILL.md": {
       "kit": "todo",
@@ -142,7 +142,7 @@
     },
     ".claude/skills/process-plan/SKILL.md": {
       "kit": "todo",
-      "sha256": "084f7abe4f28e3ca8452e7cfe1402e00a7a18ae53efdb2e4b3c8f4f569d05e09"
+      "sha256": "5e82def7edea99f8b8365a18ff8b881f3b4904a491537677668b6432948bc57b"
     },
     ".claude/skills/process-todo-file/SKILL.md": {
       "kit": "todo",
@@ -242,7 +242,7 @@
     },
     ".codex/skills/process-plan/SKILL.md": {
       "kit": "todo",
-      "sha256": "1aa701eba1f97225bc567c82abc3c0c52b896923e26fea23e64d9e32919d669a"
+      "sha256": "246c478fbb4ecacb32a1244c98298d6e441f2719bf9a27b75e88f1baf1b8e35f"
     },
     ".codex/skills/process-plan/agents/openai.yaml": {
       "kit": "todo",
@@ -311,6 +311,10 @@
     ".conclave/unattended.json": {
       "kit": "unattended",
       "sha256": "9f9a26216d886ea6173803574dad57f53fcb4d8045b87d9ae96c6181f021064d"
+    },
+    ".github/workflows/kit-tests.yml": {
+      "kit": "todo",
+      "sha256": "549478c1f722b9ddf13ef2fe7a8b90393855edd46d3a57931909ccc20e8e84e6"
     },
     ".github/workflows/pre-commit-commits.yml": {
       "kit": "todo",
@@ -596,7 +600,7 @@
         "codex"
       ],
       "host": null,
-      "sdk_commit": "225ea6113fe67ab2167b5ca560b9166a8f71f933"
+      "sdk_commit": "05b6b80d2a0c8d58e3a6811853d05b60e9ca4830"
     },
     "unattended": {
       "agents": [
