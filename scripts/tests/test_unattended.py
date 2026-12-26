@@ -133,6 +133,7 @@ class LoadProfileTest(unittest.TestCase):
                 with self.subTest(key=key, bad=bad):
                     self.refused(key, self.with_(**{key: bad}))
         self.refused("skip_permissions", self.with_(skip_permissions="yes"))
+        self.refused("operator_servers", self.with_(operator_servers="yes"))
 
     def test_numbers_must_be_whole_and_positive(self):
         for key in unattended.WHOLE:
@@ -629,6 +630,21 @@ class ClaimTest(unittest.TestCase):
             with self.subTest(error=error), unittest.mock.patch.object(unattended.subprocess, "run",
                                                                        side_effect=error):
                 self.assertIsNone(unattended.tmux_session_exists("demo-run"))
+
+    def test_a_server_that_exits_under_the_question_is_asked_again(self):
+        # The server ends with its last session (2026-12-24): a lookup right after a kill heard `server exited
+        # unexpectedly`, and an ended run was an unknown.
+        def reply(code, stderr):
+            return subprocess.CompletedProcess([], code, stdout="", stderr=stderr)
+        exited = reply(1, "server exited unexpectedly\n")
+        gone = reply(1, "no server running on /tmp/tmux-1000/default\n")
+        for replies, expected in (([exited, gone], False), ([exited, exited, reply(0, "")], True), ([exited] * 5, None)):
+            with self.subTest(replies=len(replies), expected=expected), \
+                    unittest.mock.patch.object(unattended.time, "sleep"), \
+                    unittest.mock.patch.object(unattended, "_listening_servers", return_value=[]), \
+                    unittest.mock.patch.object(unattended.subprocess, "run", side_effect=replies) as asked:
+                self.assertIs(unattended.tmux_session_exists("demo-run"), expected)
+                self.assertEqual(asked.call_count, len(replies))
 
     @unittest.skipUnless(os.name == "posix", "the listener check reads Linux's /proc")
     def test_an_absence_is_believed_only_from_the_one_server_on_the_path(self):

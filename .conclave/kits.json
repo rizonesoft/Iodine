@@ -370,11 +370,11 @@
     },
     "docs/unattended-prompt.md": {
       "kit": "unattended",
-      "sha256": "a52b522db6516e449dbfaf6c6ebdab2741140674e4615c86086f10e82d3fb316"
+      "sha256": "44d4458b1ba1f86324d39d810fbbdd4f84f7aa24ab8acc6edec42fbdc5c28c03"
     },
     "docs/unattended-run.md": {
       "kit": "unattended",
-      "sha256": "720202106e25928483cdd6b38d7b724948c72915e9c4f90d7fd0d5058310eb24"
+      "sha256": "64722983a6259184cb2c81ba50ac01114fc2aa05a18047e2322b0230d6095e8b"
     },
     "scripts/campaign-icon.py": {
       "kit": "launchers",
@@ -422,7 +422,7 @@
     },
     "scripts/lib/unattended.py": {
       "kit": "unattended",
-      "sha256": "a24c5300ced093541cef2a545cae9ab1c9829f1fe5d54a3dbb83db90cae5f171"
+      "sha256": "e017c9ddbbaa7008f044f8565bec26460e61c7b4a25e9ee5ddd4684c76578e59"
     },
     "scripts/merge_prs.py": {
       "kit": "todo",
@@ -430,7 +430,7 @@
     },
     "scripts/project-shortcuts.ps1": {
       "kit": "launchers",
-      "sha256": "509776f726cd6b76d835f9fbe80d2ea3d7e1ba4a4d1cdab3430a06948597934d"
+      "sha256": "3cc178f1617c851758eab652ee7d379ed136a3d525fbeec8ae37d6d9b159838a"
     },
     "scripts/review-census.py": {
       "kit": "reviewer",
@@ -482,7 +482,7 @@
     },
     "scripts/tests/test_project_shortcuts.py": {
       "kit": "launchers",
-      "sha256": "cbc1f143c34ba243cb272fc85419b3cafb8df5d9270d3b162ca53ec514ad077c"
+      "sha256": "3663bec76f981254cf9e245e21d3738b4582c2d6b085a5369f4562834572280a"
     },
     "scripts/tests/test_review_census.py": {
       "kit": "reviewer",
@@ -506,7 +506,7 @@
     },
     "scripts/tests/test_run.py": {
       "kit": "unattended",
-      "sha256": "e44c87f74966d28f219851c37e190b6bf5c81d98acdccef372e39601662547aa"
+      "sha256": "c305a33c61182fbd1d0c355010d507b10eb43006eea67b7e35c51c8c77f53ba6"
     },
     "scripts/tests/test_run_kit_tests.py": {
       "kit": "todo",
@@ -514,7 +514,7 @@
     },
     "scripts/tests/test_shortcut.py": {
       "kit": "unattended",
-      "sha256": "624379f83f65d3a9587d9332d53e69d6ea8c5e859f234544cc54be602a607138"
+      "sha256": "3d22f42b989f30074cf58ea3344f30932556e15010c39e53d1191ad3086cc22d"
     },
     "scripts/tests/test_three_pass.py": {
       "kit": "reviewer",
@@ -522,7 +522,7 @@
     },
     "scripts/tests/test_unattended.py": {
       "kit": "unattended",
-      "sha256": "24b7c345488e7b5b7bbebc765e49d4cadae3749b753bb1cf8823c451f15b3ee4"
+      "sha256": "4c9470e16ddac4ed4a6b986b9b6ebdd4bf8dd55d8a5665bc01c3fef4372b92fd"
     },
     "scripts/tests/test_writer_model.py": {
       "kit": "unattended",
@@ -542,11 +542,11 @@
     },
     "scripts/unattended-run.py": {
       "kit": "unattended",
-      "sha256": "197ac54896b7d5f393dec74466ea2185a7842d612e95fef31bf8396e2fe36043"
+      "sha256": "e18c1ec95b67ab297b9c560c7a86e2e513ca56d3e79aeb3225925975651a5419"
     },
     "scripts/unattended-shortcut.ps1": {
       "kit": "unattended",
-      "sha256": "35c88e17f6d693e95071c1fb46915023a7feadf969561a2a5519631ec6859cb2"
+      "sha256": "78b9a9d1be3d1c79a911312772b5925efc53c13f637c718278906fdd9f2fb738"
     },
     "scripts/verify-agent-tiers.mjs": {
       "kit": "base",
@@ -594,7 +594,7 @@
         "codex"
       ],
       "host": null,
-      "sdk_commit": "374f472fec858d969263417e40561cec6bf8f53d"
+      "sdk_commit": "75274557f76d9ba292b6f605f50bf413109f0b07"
     },
     "reviewer": {
       "agents": [
@@ -621,7 +621,7 @@
         "codex"
       ],
       "host": null,
-      "sdk_commit": "aab8e75de9a7253a9bbc5ddbda7c800360346498"
+      "sdk_commit": "75274557f76d9ba292b6f605f50bf413109f0b07"
     }
   },
   "schema_version": 1
