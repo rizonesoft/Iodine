@@ -1,5 +1,5 @@
 {
- "commit": "65ccb0e43e1a02b32c78281f0c434e51aecf19fc",
+ "commit": "60742248157b9d7000a3637a784c2da9f64cd1f7",
  "files": {
   "accent/ActionCenter.20.svg": "521aba5e7e35df62d3f4a565815793f847ef02a7412f5e358f6849f8e28afe74",
   "accent/ActionCenter.svg": "cb251a06f1efd1c921456683a73c278b1cd5faacd2d65e700e0c7225eb6e5726",
@@ -17692,6 +17692,6 @@
   "regular/eSIMNoProfile.20.svg": "29e2064f5ec38bc7baaa10862b3ddebfdafd45c2a24faa27b96ecff6403756b6",
   "regular/eSIMNoProfile.svg": "fcfd121985590234a1097dd31d13b4e46ba8643b261937b06386eb8c7a1e03b8"
  },
- "seal": "a6bb689af0112ccf274ab556098fd0219c0ee2fda4ca5df9b9b833e3078af4fd",
+ "seal": "debae2af9db100808ef6ed1d3b7d38093b31fd54e1cd948195398cae1c179289",
  "source": "https://github.com/rizonesoft/ImpossibleSDK"
 }
